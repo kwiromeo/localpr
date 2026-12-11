@@ -1,0 +1,284 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, you can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Copyright Oxide Computer Company
+ */
+
+package prreview
+
+import (
+	"context"
+	"errors"
+	"strings"
+)
+
+// errStaleDiff means the client's line text no longer matches the file.
+var errStaleDiff = errors.New("stale diff")
+
+// anchorCache holds one request's parsed file lines, keyed by revision and
+// path. Comments are few, so there is no global cache.
+type anchorCache struct {
+	ctx  context.Context
+	root string
+	m    map[string]fileLines
+}
+
+type fileLines struct {
+	ok    bool
+	lines []string
+}
+
+func newAnchorCache(ctx context.Context, root string) *anchorCache {
+	return &anchorCache{ctx: ctx, root: root, m: map[string]fileLines{}}
+}
+
+func (c *anchorCache) get(rev, path string) ([]string, bool) {
+	key := rev + "\x00" + path
+	if entry, ok := c.m[key]; ok {
+		return entry.lines, entry.ok
+	}
+	content, exists := gitFileAt(c.ctx, c.root, rev, path)
+	if !exists {
+		c.m[key] = fileLines{ok: false}
+		return nil, false
+	}
+	lines := splitLines(content)
+	c.m[key] = fileLines{ok: true, lines: lines}
+	return lines, true
+}
+
+// splitLines splits file contents on newlines, dropping a single trailing
+// empty element, and trims one trailing CR from every line.
+func splitLines(content string) []string {
+	lines := strings.Split(content, "\n")
+	if n := len(lines); n > 0 && lines[n-1] == "" {
+		lines = lines[:n-1]
+	}
+	for i, line := range lines {
+		lines[i] = normalizeLine(line)
+	}
+	return lines
+}
+
+func normalizeLine(line string) string {
+	return strings.TrimSuffix(line, "\r")
+}
+
+// targetRev is the revision whose numbering the comment's side uses.
+func targetRev(s session, side string) string {
+	if side == "deletions" {
+		return s.mergeBase
+	}
+	return s.headSHA
+}
+
+// captureAnchor validates a new comment against the target file and records
+// the block and context used to find it again.
+func captureAnchor(
+	ctx context.Context,
+	root string,
+	s session,
+	file, side string,
+	start, end int,
+	lineText, quote, body string,
+) (storedComment, error) {
+	rev := targetRev(s, side)
+	content, ok := gitFileAt(ctx, root, rev, file)
+	if !ok {
+		return storedComment{}, errStaleDiff
+	}
+	lines := splitLines(content)
+	if start < 1 || end < start || end > len(lines) {
+		return storedComment{}, errStaleDiff
+	}
+	if normalizeLine(lines[start-1]) != normalizeLine(lineText) {
+		return storedComment{}, errStaleDiff
+	}
+	blockEnd := end
+	if maxBlock := start + 19; blockEnd > maxBlock {
+		blockEnd = maxBlock
+	}
+	before := ""
+	if start >= 2 {
+		before = lines[start-2]
+	}
+	after := ""
+	if end < len(lines) {
+		after = lines[end]
+	}
+	return storedComment{
+		File:         file,
+		Side:         side,
+		AnchorRev:    rev,
+		AnchorStart:  start,
+		AnchorEnd:    end,
+		AnchorBefore: before,
+		AnchorBlock:  strings.Join(lines[start-1:blockEnd], "\n"),
+		AnchorAfter:  after,
+		Quote:        quote,
+		Body:         body,
+	}, nil
+}
+
+// reanchor finds where a stored comment sits in the target revision's version
+// of its file. It never rewrites the database: every read recomputes.
+func reanchor(
+	ctx context.Context,
+	root string,
+	s session,
+	c storedComment,
+	diffFiles []string,
+	cache *anchorCache,
+) (file string, line, endLine int, stale bool) {
+	rev := targetRev(s, c.Side)
+	block := strings.Split(c.AnchorBlock, "\n")
+	if len(block) == 1 && block[0] == "" {
+		block = nil
+	}
+
+	file = c.File
+	lines, ok := cache.get(rev, file)
+	if !ok {
+		if c.Side == "additions" && len(block) > 0 {
+			var matches []string
+			for _, candidate := range diffFiles {
+				candidateLines, present := cache.get(rev, candidate)
+				if !present {
+					continue
+				}
+				if len(consecutiveMatches(candidateLines, block)) == 1 {
+					matches = append(matches, candidate)
+				}
+			}
+			if len(matches) == 1 {
+				file = matches[0]
+				lines, ok = cache.get(rev, file)
+			}
+		}
+		if !ok {
+			return c.File, c.AnchorStart, c.AnchorEnd, true
+		}
+	}
+
+	candidates := consecutiveMatches(lines, block)
+	if len(candidates) == 0 && len(block) > 0 {
+		candidates = singleLineMatches(lines, block[0])
+	}
+	if len(candidates) == 0 && len(block) > 0 {
+		candidates = trimmedMatches(lines, block[0])
+	}
+	if len(candidates) == 0 {
+		return c.File, c.AnchorStart, c.AnchorEnd, true
+	}
+	if len(candidates) > 1 {
+		filtered := make([]int, 0, len(candidates))
+		for _, idx := range candidates {
+			if c.AnchorBefore != "" {
+				if idx < 1 || lines[idx-1] != c.AnchorBefore {
+					continue
+				}
+			}
+			if c.AnchorAfter != "" {
+				afterIdx := idx + len(block)
+				if afterIdx >= len(lines) || lines[afterIdx] != c.AnchorAfter {
+					continue
+				}
+			}
+			filtered = append(filtered, idx)
+		}
+		if len(filtered) > 0 {
+			candidates = filtered
+		}
+	}
+	best := candidates[0]
+	bestDistance := absInt(best + 1 - c.AnchorStart)
+	for _, idx := range candidates[1:] {
+		if d := absInt(idx + 1 - c.AnchorStart); d < bestDistance {
+			best, bestDistance = idx, d
+		}
+	}
+	start := best + 1
+	resolvedEnd := start + (c.AnchorEnd - c.AnchorStart)
+	if start < 1 || resolvedEnd > len(lines) {
+		return c.File, c.AnchorStart, c.AnchorEnd, true
+	}
+	return file, start, resolvedEnd, false
+}
+
+// consecutiveMatches returns the 0-based starts where block occurs.
+func consecutiveMatches(lines, block []string) []int {
+	if len(block) == 0 || len(block) > len(lines) {
+		return nil
+	}
+	var out []int
+	for start := 0; start+len(block) <= len(lines); start++ {
+		matched := true
+		for j := range block {
+			if lines[start+j] != block[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			out = append(out, start)
+		}
+	}
+	return out
+}
+
+func singleLineMatches(lines []string, text string) []int {
+	var out []int
+	for i, line := range lines {
+		if line == text {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func trimmedMatches(lines []string, text string) []int {
+	trimmed := strings.TrimSpace(text)
+	var out []int
+	for i, line := range lines {
+		if strings.TrimSpace(line) == trimmed {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func absInt(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
+// reanchorAll resolves every stored comment for one response.
+func reanchorAll(
+	ctx context.Context,
+	root string,
+	s session,
+	stored []storedComment,
+	diffFiles []string,
+) []StoredComment {
+	cache := newAnchorCache(ctx, root)
+	out := make([]StoredComment, 0, len(stored))
+	for _, c := range stored {
+		file, line, endLine, stale := reanchor(ctx, root, s, c, diffFiles, cache)
+		out = append(out, StoredComment{
+			ID:        c.ID,
+			File:      file,
+			Side:      c.Side,
+			Line:      line,
+			EndLine:   endLine,
+			Quote:     c.Quote,
+			Body:      c.Body,
+			Stale:     stale,
+			CreatedAt: c.CreatedAt,
+		})
+	}
+	return out
+}

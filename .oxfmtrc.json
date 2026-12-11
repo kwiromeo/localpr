@@ -1,0 +1,6 @@
+{
+  "printWidth": 92,
+  "singleQuote": true,
+  "semi": false,
+  "ignorePatterns": ["dist/**", "tui/fixtures/**"]
+}

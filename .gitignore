@@ -1,0 +1,45 @@
+node_modules/
+
+# output
+out
+dist/
+internal/web/dist/
+bin/
+*.tgz
+
+# local review state
+.localpr/
+
+# code coverage
+coverage
+*.lcov
+
+# logs
+logs
+_.log
+report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
+
+# dotenv environment variable files
+.env
+.env.development.local
+.env.test.local
+.env.production.local
+.env.local
+
+# caches
+.eslintcache
+.cache
+*.tsbuildinfo
+
+# IntelliJ based IDEs
+.idea
+
+# Helix
+.helix
+
+# Finder (MacOS) folder config
+.DS_Store
+
+# playwright
+test-results/
+playwright-report/

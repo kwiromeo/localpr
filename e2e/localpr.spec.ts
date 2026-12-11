@@ -1,0 +1,192 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, you can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Copyright Oxide Computer Company
+ */
+
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ChildProcess } from 'node:child_process'
+import { expect, test } from '@playwright/test'
+
+const binary = join(process.cwd(), 'bin', 'localpr')
+
+function git(repo: string, args: string[]): string {
+  return execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
+}
+
+async function initRepo(): Promise<string> {
+  const repo = await mkdtemp(join(tmpdir(), 'localpr-e2e-'))
+  git(repo, ['init', '-q', '-b', 'main'])
+  git(repo, ['config', 'user.email', 'a@b'])
+  git(repo, ['config', 'user.name', 'a'])
+  return repo
+}
+
+async function makeRepo(): Promise<string> {
+  const repo = await initRepo()
+  await writeFile(join(repo, 'a.ts'), 'const one = 1\nconst two = 2\nconst three = 3\n')
+  git(repo, ['add', 'a.ts'])
+  git(repo, ['commit', '-q', '-m', 'init'])
+  git(repo, ['checkout', '-q', '-b', 'feature'])
+  await writeFile(join(repo, 'a.ts'), 'const one = 1\nconst TWO = 2\nconst three = 3\n')
+  git(repo, ['commit', '-qam', 'change two'])
+  await writeFile(
+    join(repo, 'a.ts'),
+    'const one = 1\nconst TWO = 2\nconst three = 3\nconst four = 4\n',
+  )
+  git(repo, ['commit', '-qam', 'add four'])
+  git(repo, ['checkout', '-q', 'main'])
+  return repo
+}
+
+async function makeConflictRepo(): Promise<string> {
+  const repo = await initRepo()
+  await writeFile(join(repo, 'shared.txt'), 'shared = 1\n')
+  git(repo, ['add', 'shared.txt'])
+  git(repo, ['commit', '-q', '-m', 'init'])
+  git(repo, ['checkout', '-q', '-b', 'feature'])
+  await writeFile(join(repo, 'shared.txt'), 'shared = 2\n')
+  git(repo, ['commit', '-qam', 'feature edit'])
+  git(repo, ['checkout', '-q', 'main'])
+  await writeFile(join(repo, 'shared.txt'), 'shared = 3\n')
+  git(repo, ['commit', '-qam', 'main edit'])
+  return repo
+}
+
+interface App {
+  proc: ChildProcess
+  url: string
+  token: string
+  exited: Promise<number | null>
+  stdout: () => string
+}
+
+async function startApp(repo: string): Promise<App> {
+  const proc = spawn(
+    binary,
+    ['--repo', repo, '--base', 'main', '--head', 'feature', '--open=false'],
+    { stdio: ['ignore', 'pipe', 'pipe'] },
+  )
+  let out = ''
+  let err = ''
+  proc.stdout!.on('data', (chunk) => {
+    out += String(chunk)
+  })
+  proc.stderr!.on('data', (chunk) => {
+    err += String(chunk)
+  })
+  const exit = Promise.withResolvers<number | null>()
+  proc.on('exit', (code) => exit.resolve(code))
+  const exited = exit.promise
+
+  const ready = Promise.withResolvers<string>()
+  const timer = setTimeout(
+    () => ready.reject(new Error(`no URL from localpr: ${err || out}`)),
+    20_000,
+  )
+  const check = () => {
+    const line = out.split('\n').find((l) => l.startsWith('http://127.0.0.1:'))
+    if (line) {
+      clearTimeout(timer)
+      ready.resolve(line.trim())
+    }
+  }
+  proc.stdout!.on('data', check)
+  proc.on('exit', (code) => {
+    clearTimeout(timer)
+    ready.reject(new Error(`localpr exited ${code}: ${err || out}`))
+  })
+  check()
+  const url = await ready.promise
+  const token = new URL(url.replace('#', '?')).searchParams.get('token')!
+  return { proc, url, token, exited, stdout: () => out }
+}
+
+function stopApp(app: App) {
+  if (app.proc.exitCode === null) app.proc.kill('SIGTERM')
+}
+
+function resultOf(app: App) {
+  const lines = app.stdout().trim().split('\n')
+  return JSON.parse(lines[lines.length - 1]!) as {
+    status: string
+    mergeSha?: string
+    comments?: { file: string; side: string; body: string }[]
+  }
+}
+
+test('comment, then Request Changes', async ({ page }) => {
+  const repo = await makeRepo()
+  const app = await startApp(repo)
+  try {
+    await page.goto(app.url)
+    await expect(page.locator('.pr-header')).toContainText('feature')
+    await expect(page.locator('.pr-header')).toContainText('main')
+    await expect(page.locator('.pr-commits summary')).toHaveText('2 commits')
+
+    await page.keyboard.press('j')
+    await page.keyboard.press('c')
+    const form = page.getByPlaceholder(/Leave a review comment/)
+    await expect(form).toBeVisible()
+    await form.fill('Please rename')
+    await page.getByRole('button', { name: 'Add comment' }).click()
+
+    await expect(page.locator('.comment-annotation')).toContainText('Please rename')
+    const changes = page.locator('.request-changes')
+    await expect(changes).toBeEnabled()
+    await expect(changes).toContainText('1')
+    await changes.click()
+
+    await expect(page.locator('.decision-overlay')).toContainText('Changes requested')
+    expect(await app.exited).toBe(0)
+    const result = resultOf(app)
+    expect(result.status).toBe('changes_requested')
+    expect(result.comments?.[0]).toMatchObject({
+      file: 'a.ts',
+      side: 'additions',
+      body: 'Please rename',
+    })
+  } finally {
+    stopApp(app)
+  }
+})
+
+test('merge the head branch', async ({ page }) => {
+  const repo = await makeRepo()
+  const app = await startApp(repo)
+  try {
+    await page.goto(app.url)
+    await page.getByRole('button', { name: 'Merge pull request' }).click()
+    await expect(page.locator('.decision-overlay')).toContainText('Merged')
+
+    expect(await app.exited).toBe(0)
+    const result = resultOf(app)
+    expect(result.status).toBe('merged')
+    expect(result.mergeSha).toBeTruthy()
+    expect(git(repo, ['log', '-1', '--format=%s', 'main']).trim()).toBe('change two')
+    expect(git(repo, ['branch', '--list', 'feature']).trim()).toBe('')
+  } finally {
+    stopApp(app)
+  }
+})
+
+test('merge conflict leaves the repo clean', async ({ page }) => {
+  const repo = await makeConflictRepo()
+  const app = await startApp(repo)
+  try {
+    await page.goto(app.url)
+    await page.getByRole('button', { name: 'Merge pull request' }).click()
+    await expect(page.locator('.conflict-banner')).toContainText('shared.txt')
+
+    await page.waitForTimeout(1000)
+    expect(app.proc.exitCode).toBeNull()
+    expect(git(repo, ['status', '--porcelain']).trim()).toBe('')
+  } finally {
+    stopApp(app)
+  }
+})

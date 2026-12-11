@@ -1,0 +1,1731 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, you can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Copyright Oxide Computer Company
+ */
+
+/*
+ * Color tokens, a light-dark(light, dark) pair per token, resolved by
+ * color-scheme on :root: 'light dark' follows the OS, and a forced theme pins
+ * it via the data-theme attribute (rules below) — the diff library's shadow
+ * roots resolve their theme CSS from the same property. Neutrals share one
+ * hue and vary only in OKLCH lightness, so surfaces form an elevation ramp:
+ * raised chrome steps away from the page background. The two schemes express
+ * elevation differently (matching GitHub's grammar): in dark, a control
+ * (--bg-control) sits a wide step ABOVE the header bar (--bg-header) so it
+ * reads as raised; in light, fills that dark against white read as pressed-in,
+ * so controls share the bar's lightness and the border carries the affordance.
+ * Borders are a separate low→high contrast ramp; accents are four fixed hues
+ * with bright/text variants.
+ */
+:root {
+  /* Drives light-dark() resolution here and native widget rendering, and is
+     inherited into the diff library's shadow roots. Forced themes override
+     this via data-theme, set pre-first-paint by the /api/theme.js boot
+     script in index.html and toggled at runtime by the theme button / t. */
+  color-scheme: light dark;
+
+  /* Surfaces, ascending elevation. The page (--bg-canvas) matches the diff/code
+     base (--bg-code) so the code area doesn't read as an odd inset — the whole
+     app sits on one base and only chrome (header, controls) steps off it.
+     Steps are small so raised elements stay close to the base rather than
+     pasty-gray. Light --bg-code is pure white to match the
+     github-light-default syntax theme background the diff bodies render with. */
+  --bg-code: light-dark(
+    oklch(100% 0 0),
+    oklch(17.5% 0.015 256)
+  ); /* diff/code, textarea — the base */
+  --bg-canvas: light-dark(
+    oklch(100% 0 0),
+    oklch(17.5% 0.015 256)
+  ); /* page — same as the code base */
+  --bg-panel: light-dark(
+    oklch(97.5% 0.004 256),
+    oklch(22% 0.015 256)
+  ); /* modal, comment form, separator band */
+  --bg-muted: light-dark(
+    oklch(94.5% 0.007 256),
+    oklch(24% 0.015 256)
+  ); /* progress track, kbd, inline code chip */
+  --bg-header: light-dark(oklch(97% 0.005 256), oklch(26% 0.015 256)); /* file header bar */
+  --bg-control: light-dark(
+    oklch(97% 0.005 256),
+    oklch(31% 0.016 256)
+  ); /* buttons — dark: a wide step above the header; light: level with it */
+  --bg-control-hover: light-dark(oklch(94% 0.008 256), oklch(35.5% 0.016 256));
+
+  /* Borders, low→high contrast against the surface they sit on. */
+  --border: light-dark(oklch(88% 0.012 256), oklch(36% 0.015 256)); /* default */
+  --border-soft: light-dark(
+    oklch(90.5% 0.01 256),
+    oklch(32% 0.015 256)
+  ); /* header strip — low contrast on the bar */
+  --border-strong: light-dark(
+    oklch(84% 0.013 256),
+    oklch(45% 0.016 256)
+  ); /* control outlines */
+  --border-muted: light-dark(
+    oklch(65% 0.016 256),
+    oklch(58% 0.018 256)
+  ); /* hover / emphasis */
+
+  /* Text, hue 250. */
+  --fg: light-dark(oklch(27% 0.018 250), oklch(88% 0.013 250));
+  --fg-bright: light-dark(oklch(18% 0.018 250), oklch(96% 0.01 250));
+  --fg-dim: light-dark(
+    oklch(42% 0.02 250),
+    oklch(78% 0.016 250)
+  ); /* between muted and fg: de-emphasized but interactive */
+  --fg-muted: light-dark(oklch(49% 0.021 250), oklch(68% 0.017 250));
+
+  /* Accents: base / bright (hover) / text (on the scheme's surfaces). Bases
+     used as fills under white text (--blue, --green) hold in both schemes;
+     hover and text variants swing toward the scheme's contrast direction. */
+  --blue: oklch(57% 0.2 260);
+  --blue-bright: light-dark(oklch(52% 0.2 258), oklch(65% 0.19 257));
+  --blue-text: light-dark(oklch(47% 0.18 258), oklch(72% 0.15 253));
+  --green: oklch(55% 0.15 146);
+  --green-bright: light-dark(oklch(50% 0.15 146), oklch(62% 0.17 146));
+  --green-text: light-dark(oklch(44% 0.14 146), oklch(69% 0.18 146));
+  --red: light-dark(oklch(53% 0.19 27), oklch(66% 0.2 27));
+  --amber: light-dark(oklch(50% 0.12 80), oklch(72% 0.14 80));
+  --amber-deep: light-dark(oklch(52% 0.11 78), oklch(56% 0.12 78));
+
+  /* Set on body; repeat it only where body's font doesn't reach: form
+     controls, <code>, and the diff's shadow roots, which default to mono. */
+  --font-sans: system-ui, -apple-system, sans-serif;
+  /* Monospace stack. Berkeley Mono first for those who have it, then each OS's
+     best system mono (ui-monospace → SF Mono on macOS, Consolas/Cascadia on
+     Windows) and common dev fonts, so the bare `monospace` fallback — which
+     varies wildly in quality — is a last resort. */
+  --font-mono:
+    'Berkeley Mono', ui-monospace, 'SF Mono', 'Cascadia Code', 'Roboto Mono', Menlo,
+    Consolas, 'Liberation Mono', monospace;
+}
+
+/* Forced themes. The attribute arrives two ways: set by the /api/theme.js
+   boot script before first paint, and set/removed by the theme toggle at
+   runtime. */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: var(--bg-canvas);
+  font-family: var(--font-sans);
+  color: var(--fg);
+}
+
+/* Full-height layout so CodeView's single scroll container fills the viewport
+   below the progress bar instead of growing the page. */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.diff-container {
+  max-width: 1800px;
+  width: 100%;
+  margin: 0 auto;
+  /* Only the top gap lives out here. Horizontal + bottom spacing moves inside
+     the scroll container (.codeview-root) so the scrollbar sits at the right
+     edge and the files have padding from it. */
+  padding-top: 16px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Sidebar + diff side by side under the header bar. Each child owns its own
+   scroll; min-height: 0 lets them shrink to the row instead of growing it. */
+.diff-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The file tree host (@pierre/trees). Like the diff, it renders in a shadow
+   root, so page CSS stops at this element: colors go in through the
+   library's --trees-*-override hooks, mapped onto the elevation ramp. The
+   library sets color-scheme: light dark inside its shadow root; this outer
+   rule beats that so a forced theme reaches the tree's light-dark() values. */
+.file-tree {
+  flex: 0 0 280px;
+  min-height: 0;
+  /* Include the top border in the tree's 100% height. */
+  box-sizing: border-box;
+  /* No top margin: CodeView's layout.paddingTop is 0 (see App.tsx options),
+     so the first file header sits at the scroll edge and the sticky header
+     pins there too. The sidebar's top border lines up with it in both
+     states. */
+  /* GitHub-style framing: flush with the left edge, only a top border. The
+     sidebar's right edge is the first file's left border (the diff's left
+     padding is dropped when the tree is open, below), and the two top
+     borders meet into one continuous line from the page edge. The header
+     bar above keeps its own side padding, so the tree toggle stays inset.
+     --border-soft matches the file edges the line runs into. */
+  border-top: 1px solid var(--border-soft);
+  color-scheme: inherit;
+  --trees-bg-override: var(--bg-canvas);
+  --trees-fg-override: var(--fg);
+  --trees-fg-muted-override: var(--fg-muted);
+  --trees-accent-override: var(--blue);
+  --trees-border-color-override: var(--border-soft);
+  --trees-selected-bg-override: var(--bg-control-hover);
+  --trees-selected-fg-override: var(--fg-bright);
+  --trees-bg-muted-override: var(--bg-panel);
+  --trees-input-bg-override: var(--bg-muted);
+  --trees-font-family-override: var(--font-sans);
+  --trees-font-size-override: 13px;
+  --trees-status-added-override: var(--green-text);
+  --trees-status-deleted-override: var(--red);
+  --trees-status-renamed-override: var(--amber);
+}
+
+/* With the sidebar open, the diff sits flush against it so the file's left
+   border reads as the sidebar's edge. */
+.file-tree + .codeview-root {
+  padding-left: 0;
+}
+
+/* CodeView's scroll container. The library manages the scroll position but
+   does not set overflow itself, so we own that here. Horizontal + bottom
+   padding is on the inside so the scrollbar reaches the right edge while the
+   files stay inset from it. The --diffs-* vars are inherited by every rendered
+   file/diff. */
+.codeview-root {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  /* Trap the library's search panel (z-index: 100) inside the diff pane so it
+     never paints over the phone file-tree drawer or header toasts. */
+  isolation: isolate;
+  padding: 0 12px 16px;
+  --diffs-font-size: 12px;
+  --diffs-font-family: var(--font-mono);
+  /* Clear the 40px sticky file header (default 16px floats over it). */
+  --diffs-search-panel-inset-top: 48px;
+  --diffs-bg-separator-override: var(--bg-panel);
+  --diffs-modified-color-override: var(--blue);
+  /* Selected-line highlight. The library builds it by color-mix()ing this
+     into the line background in CIELAB, whose blue region drifts purple as it
+     lightens — feeding --blue (hue 260) directly yields a periwinkle wash
+     (hue ~282 in light mode) clashing with the solid-blue comment button
+     sitting on it. These hues are rotated so the post-mix tint lands back at
+     --blue's hue 260 in each scheme (the two mixes drift by different
+     amounts). Chroma is up a notch to keep the tint from washing out at the
+     rotated hue. */
+  --diffs-bg-selection-override: light-dark(oklch(57% 0.22 227), oklch(57% 0.22 238));
+  /* The gutter-number cells mix from this separate slot; same target. */
+  --diffs-bg-selection-number-override: var(--diffs-bg-selection-override);
+}
+
+/* The library focuses the scroll container (tabindex="-1") after programmatic
+   scrolls to keep keyboard scrolling working; don't draw a focus ring around
+   the whole file list when it does. */
+.codeview-root:focus {
+  outline: none;
+}
+
+/* Don't draw a card (border/radius/overflow) on the per-file host. The host
+   scrolls, so any top chrome would scroll off and leave the pinned sticky header
+   flush and square against the scroll edge ("cut off") — fighting the library,
+   whose native model has no card. Files are delineated by the header strip
+   (.file-header background + border) and inter-file spacing instead. Side
+   borders (matching the header's top border) close off the file's edges —
+   without them the header/body strips just stop mid-air. No border-radius:
+   rounding fights the sticky header.
+
+   The bottom edge is a box-shadow, not a border: CodeView lays items out from
+   its own height math (header + rows), not the DOM, and a border-bottom adds
+   a pixel it doesn't know about. Every item rendered below another then sits
+   1px lower than the library thinks, so a file scrolled to the top lands 1px
+   below the scroll edge. A shadow paints the same line without taking up
+   layout height.
+
+   Every file edge is --border-soft, focused or not; focus shows only in the
+   header background. With the sidebar open the left edge doubles as the
+   sidebar's border, and whichever file happens to sit at the top of the
+   viewport draws it, so the color can't depend on focus without the
+   sidebar's edge visibly changing shade as you scroll. */
+.codeview-root diffs-container {
+  display: block;
+  border-left: 1px solid var(--border-soft);
+  border-right: 1px solid var(--border-soft);
+  box-shadow: 0 1px 0 var(--border-soft);
+}
+
+/* Collapsed file: the header is the only content, so its border-bottom would
+   sit directly on the container's bottom line and read as a double line. Let
+   the header's (which tracks focus) be the file's bottom edge. */
+.codeview-root diffs-container:has(.collapse-chevron.collapsed) {
+  box-shadow: none;
+}
+
+.file-notice {
+  padding: 16px;
+  color: var(--fg-muted);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Custom file header. Sticky positioning is handled by CodeView (stickyHeaders),
+   so this no longer sets position: sticky itself. */
+.file-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 16px;
+  /* Raised one step above the page so each file's header reads as a distinct
+     bar — the only file delimiter now that there's no per-file card chrome.
+     Borders are --border-soft (just above the bar's lightness) so the strip is
+     gently delineated rather than boxed. */
+  background: var(--bg-header);
+  border-top: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border-soft);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* The focused file — the one n/p step through and e/v/j/k act on. Raised one
+   elevation step above the resting header so it reads as the active bar
+   within the existing lightness ramp, rather than tagged with an accent
+   stripe. Borders stay put: the file edges are one color everywhere (see
+   diffs-container above), so the background is the only focus cue. */
+.file-header.focused {
+  background: var(--bg-control-hover);
+}
+
+.file-header.focused .collapse-chevron {
+  color: var(--fg-bright);
+}
+
+.collapse-chevron {
+  font-size: 10px;
+  color: var(--fg-muted);
+  transition: transform 0.15s ease;
+  transform: rotate(90deg);
+  flex-shrink: 0;
+}
+
+.collapse-chevron.collapsed {
+  transform: rotate(0deg);
+}
+
+.file-header-name {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  color: var(--fg-bright);
+  cursor: text;
+  user-select: text;
+  /* Shrink-to-ellipsis but don't grow, so the copy button stays hugged to the
+     end of the name rather than being pushed to the right edge. */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-header-prev-name {
+  color: var(--fg);
+}
+
+.generated-label {
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--fg-dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* Base UI tooltip (see Tip in App.tsx). The positioner is placed by the
+   library; we only pin it above everything else. */
+.tooltip-positioner {
+  z-index: 100;
+}
+
+.tooltip-popup {
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--bg-control-hover);
+  border: 1px solid var(--border-strong);
+  color: var(--fg-bright);
+  font-size: 12px;
+  font-weight: 500;
+  animation: tooltip-in 0.09s ease;
+}
+
+/* Key-cap chip inside a tooltip (e.g. the theme toggle's shortcut), like
+   .help-modal kbd but sized down to sit inline in tooltip text. Translucent
+   background rather than a ramp token: the tooltip surface is already near
+   the top of the elevation ramp, so a fixed token would sit below it in dark
+   mode and read as a hole instead of a key. */
+.tooltip-popup kbd {
+  display: inline-block;
+  padding: 1px 4px;
+  margin-left: 2px;
+  background: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 10%));
+  /* One ramp step stronger in dark: the translucent fill lightens the chip
+     interior to about --border-strong's level, swallowing that border. */
+  border: 1px solid light-dark(var(--border-strong), var(--border-muted));
+  border-radius: 4px;
+  /* The surrounding font, not kbd's default mono: the keys are mostly
+     modifier symbols, which mono fonts draw too small to read at tooltip size */
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.1;
+  color: var(--fg-bright);
+}
+
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+/* Copy button, GitHub-style (see CopyButton in App.tsx) */
+.copy-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease,
+    transform 0.12s ease;
+}
+
+/* Just right of the filename. The name shrinks-to-ellipsis without growing
+   (see .file-header-name), so this button hugs the end of the name; the stats
+   group's margin-left:auto then pushes the rest to the right edge. Pulled
+   slightly closer to the filename than the header's 12px flex gap. */
+.file-header .copy-button {
+  margin-left: -2px;
+}
+
+.copy-button:hover {
+  color: var(--fg-bright);
+  background: var(--bg-control-hover);
+}
+
+.copy-button:active {
+  transform: scale(0.85);
+}
+
+.copy-button.copied {
+  color: var(--green-text);
+}
+
+/* Stack the clipboard and check glyphs so they can cross-fade in place. The
+   stack sizes to the icons (14x14); the check is pulled out of flow on top. */
+.copy-icon-stack {
+  display: grid;
+  width: 14px;
+  height: 14px;
+}
+
+.copy-icon-stack > svg {
+  grid-area: 1 / 1;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+/* Default state: clipboard visible, check faded out and slightly shrunk. */
+.copy-icon-stack > svg:nth-child(2) {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+/* Copied: check fades/pops in, clipboard fades out. The asymmetric timing —
+   check eases in a touch faster than the clipboard returns — keeps the swap
+   back from feeling like a hard cut. */
+.copy-button.copied .copy-icon-stack > svg:nth-child(1) {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.copy-button.copied .copy-icon-stack > svg:nth-child(2) {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Expand-all-lines button, sitting just right of the copy button. Re-parses the
+   file with whole-file context to reveal every collapsed region at once. */
+.expand-all-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  /* Sit snug against the copy button rather than a full header gap away. */
+  margin-left: -8px;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease,
+    transform 0.12s ease;
+}
+
+.expand-all-button:hover {
+  color: var(--fg-bright);
+  background: var(--bg-control-hover);
+}
+
+.expand-all-button:active {
+  transform: scale(0.85);
+}
+
+/* Keep the control lit while the file is expanded so it reads as active.
+   The hover step, not --bg-control: in light mode the control fill is level
+   with the header bar, so it would vanish here. */
+.expand-all-button.expanded {
+  color: var(--fg-bright);
+  background: var(--bg-control-hover);
+}
+
+/* Disabled: dimmed and inert, but still hoverable so its tooltip (the reason it
+   can't expand) shows. aria-disabled rather than the disabled attribute, since
+   disabled buttons don't fire :hover. */
+.expand-all-button.disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.expand-all-button.disabled:hover {
+  color: var(--fg-muted);
+  background: transparent;
+}
+
+.expand-all-button.disabled:active {
+  transform: none;
+}
+
+/* With .line-counts, which sets the font and gap */
+.file-header-stats {
+  flex-shrink: 0;
+  /* Sits right after the copy button; auto margin reclaims the gap so stats
+     stay anchored to the right edge while the button hugs the filename. */
+  margin-left: auto;
+}
+
+.stat-add {
+  color: var(--green-text);
+}
+
+.stat-del {
+  color: var(--red);
+}
+
+.viewed-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-control);
+  color: var(--fg-bright);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.viewed-button:hover {
+  border-color: var(--border-muted);
+  background: var(--bg-control-hover);
+}
+
+.viewed-button.checked {
+  color: var(--blue-text);
+}
+
+.viewed-button.stale {
+  color: var(--amber);
+}
+
+.viewed-checkbox {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  position: relative;
+  pointer-events: none;
+}
+
+.viewed-checkbox:checked {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+
+.viewed-checkbox:checked::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0px;
+  width: 5px;
+  height: 8px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.viewed-checkbox.stale {
+  border-color: var(--amber);
+}
+
+.viewed-checkbox.stale:checked {
+  background: var(--amber-deep);
+  border-color: var(--amber-deep);
+}
+
+/* Progress counter. Horizontal padding matches .codeview-root's so it stays
+   aligned with the file content now that .diff-container has no side padding. */
+.progress-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 12px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--fg-muted);
+}
+
+/* The directory and the diff command, so what is being reviewed is visible
+   without checking the terminal. The first thing to shrink when the row runs
+   out of room. A button because it opens a popover with both in full. */
+.diff-source {
+  display: flex;
+  min-width: 0;
+  padding: 0;
+  background: var(--bg-muted);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.diff-source:hover,
+.diff-source[data-popup-open] {
+  border-color: var(--border-muted);
+}
+
+.diff-dir,
+.diff-command {
+  padding: 3px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Brighter than the command, to tell checkouts apart across tabs. Only the
+   command shrinks unless the directory itself overflows the chip. */
+.diff-dir {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  max-width: 100%;
+  color: var(--fg-bright);
+  font-weight: 500;
+}
+
+.diff-command {
+  border-left: 1px solid var(--border-strong);
+  color: var(--fg-dim);
+  font-family: var(--font-mono);
+}
+
+/* On top of .tooltip-popup */
+.diff-source-popup {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  box-sizing: border-box;
+  /* Base UI sets --available-width to the room between the viewport edges */
+  max-width: min(480px, var(--available-width));
+  padding: 6px 6px 6px 12px;
+  white-space: normal;
+  outline: none;
+}
+
+/* The popup already sits on --bg-control-hover, so .copy-button:hover's fill
+   would disappear into it; use a translucent step like .tooltip-popup kbd. */
+.diff-source-popup .copy-button:hover {
+  background: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 10%));
+}
+
+.diff-source-popup > span {
+  color: var(--fg-muted);
+}
+
+.diff-source-popup code {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  /* Space between the rows when a value wraps. One line with this padding
+     is still shorter than the copy button, so rows that fit stay tight. */
+  padding: 4px 0;
+}
+
+.progress-count {
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--fg-dim);
+}
+
+/* Kept small and right next to the counter so it reads as viewed-progress
+   rather than something about the diff as a whole. margin-left: auto pushes
+   the whole progress group to the right end of the row. */
+.progress-track {
+  flex: 0 0 96px;
+  margin-left: auto;
+  height: 4px;
+  background: var(--bg-muted);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--green);
+  border-radius: 2px;
+  transition: width 0.2s ease;
+}
+
+/* Clear-viewed-progress button next to the counter. Chrome matches
+   .viewed-button so the two read as the same family of control. */
+.unview-all-button {
+  padding: 4px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-control);
+  color: var(--fg-dim);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* Icon-only header buttons (file tree toggle, theme toggle, help): a plain icon
+   rather than a bordered button — quieter than the text controls, but with a
+   hover background so it still reads as clickable. */
+.icon-button {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-dim);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* The hover step, not --bg-control: in light mode the control fill is level
+   with the white canvas this button sits on, so it wouldn't show. */
+.icon-button:hover {
+  background: var(--bg-control-hover);
+  color: var(--fg);
+}
+
+.icon-button svg {
+  display: block;
+}
+
+.unview-all-button:hover {
+  border-color: var(--border-muted);
+  background: var(--bg-control-hover);
+  color: var(--fg);
+}
+
+/* Nothing viewed: dimmed and inert, but still hoverable so the tooltip shows.
+   aria-disabled rather than the disabled attribute, since disabled buttons
+   don't fire :hover. */
+.unview-all-button.disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.unview-all-button.disabled:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-control);
+}
+
+/* Gutter "+" button for adding comments */
+.add-comment-button {
+  width: 22px;
+  height: 22px;
+  background: var(--blue);
+  border: none;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  padding: 0;
+}
+
+.add-comment-button:hover {
+  background: var(--blue-bright);
+}
+
+/* Comment form (composing annotation) */
+.comment-form {
+  padding: 8px 12px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+}
+
+/* A comment box on part of a line, inside the line (see inlineBox in
+   App.tsx). It inherits from the line, so it undoes the code text styles. */
+.comment-inline {
+  font-family: var(--font-sans);
+  white-space: normal;
+  word-break: normal;
+  user-select: none;
+
+  /* Like the box under a line, plus a line under it where the line's text
+     goes on */
+  .comment-form {
+    border-bottom: 1px solid var(--border);
+  }
+
+  textarea {
+    user-select: text;
+  }
+}
+
+/* The selected text a sent comment is on */
+.comment-quote {
+  flex: 1;
+  /* Takes the width it's given: one line of it would widen the split column */
+  contain: inline-size;
+  overflow: hidden;
+  border-left: 3px solid var(--blue);
+  padding-left: 8px;
+  color: var(--fg-dim);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.comment-form textarea {
+  width: 100%;
+  min-height: 60px;
+  padding: 8px;
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--fg-bright);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.comment-form textarea:focus {
+  outline: none;
+  border-color: var(--blue);
+}
+
+.comment-form-note {
+  color: var(--fg-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  /* nudge right: text flush with the textarea's outer edge reads as
+     overhanging it, since the textarea's own text sits inside its border */
+  padding-left: 2px;
+  margin-right: auto;
+  /* In a narrow column, shrinking would crush it to one character per line;
+     the row wraps instead */
+  white-space: nowrap;
+}
+
+/* The buttons wrap as a group, below the note, and then among themselves
+   when even that row is too narrow for them */
+.comment-form-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.comment-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+  align-items: center;
+}
+
+.comment-form-error {
+  color: var(--red);
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+
+.btn {
+  padding: 6px 16px;
+  border-radius: 6px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background: var(--bg-control);
+  border: 1px solid var(--border-strong);
+  color: var(--fg-bright);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  border-color: var(--border-muted);
+  background: var(--bg-control-hover);
+}
+
+/* Green tint for a primary action that shouldn't shout, like Refresh in the
+   diff-changed toast */
+.btn-tinted {
+  background: color-mix(in oklab, var(--green) 14%, transparent);
+  border: 1px solid color-mix(in oklab, var(--green) 40%, transparent);
+  color: var(--green-text);
+}
+
+.btn-tinted:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--green) 22%, transparent);
+}
+
+.btn-primary {
+  background: var(--green);
+  border: 1px solid transparent;
+  color: #fff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--green-bright);
+}
+
+/* Quiet button for the least likely action, like Cancel next to two that
+   do something */
+.btn-ghost {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--fg-dim);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--bg-control-hover);
+  color: var(--fg-bright);
+}
+
+/* A comment sent with --send, kept in the diff until reload */
+.sent-comment {
+  padding: 8px 12px 10px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+  font-family: var(--font-sans);
+}
+
+.sent-comment-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.sent-comment-label {
+  flex: none;
+  color: var(--fg-dim);
+  font-weight: 600;
+}
+
+.sent-comment-dismiss {
+  margin-left: auto;
+  padding: 0 4px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--fg-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sent-comment-dismiss:hover {
+  background: var(--bg-control-hover);
+  color: var(--fg-bright);
+}
+
+.sent-comment-text {
+  margin-top: 4px;
+  color: var(--fg-bright);
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Review comment annotation row */
+.review-annotation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 12px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+}
+
+.review-annotation-lines {
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+/* Help modal */
+.help-modal {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  min-width: 320px;
+  color: var(--fg-bright);
+  max-width: 400px;
+}
+
+.help-modal p {
+  margin: 0;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+.help-modal p:last-of-type {
+  margin: 0;
+}
+
+.help-modal:focus {
+  outline: none;
+}
+
+.help-modal::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.help-modal h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.help-modal table {
+  width: 100%;
+  border-spacing: 0;
+}
+
+.help-modal td {
+  padding: 5px 0;
+  font-size: 13px;
+}
+
+.help-modal tr:last-child td {
+  padding-bottom: 0;
+}
+
+.help-modal td:first-child {
+  white-space: nowrap;
+  padding-right: 24px;
+  color: var(--fg-muted);
+}
+
+/* Positioning context for the toast: the toast floats centered over the
+   header bar instead of joining its flex row, so it never pushes the bar's
+   two sides apart on narrow viewports. */
+.header-row {
+  position: relative;
+}
+
+/* Ephemeral toast. Taller than the header bar; the overflow bleeds evenly
+   above and below so it still reads as centered on the bar. */
+.toast {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 8px 14px;
+  background: var(--bg-control);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--fg-bright);
+  font-size: 13px;
+  font-weight: 500;
+  z-index: 200;
+  pointer-events: none;
+  /* The duration is set inline from showToast's */
+  animation: toast-fade 1.4s ease-in forwards;
+}
+
+/* The toast lets clicks through to the header bar under it, except on its
+   own buttons. */
+.toast button {
+  pointer-events: auto;
+  margin-left: 10px;
+}
+
+@keyframes toast-fade {
+  0%,
+  86% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Diff-changed toast: floats centered on the header bar, like .toast, until
+   Refresh. The file list hangs below the summary row in the same card, so
+   the card is placed by its row (top border + half the row's fixed height)
+   rather than centered as a whole, and the list grows it downward only.
+   Below .toast, which can briefly cover it. */
+.diff-changed-toast {
+  --row-height: 38px;
+  position: absolute;
+  top: calc(50% - 1px - var(--row-height) / 2);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 190;
+  /* left: 50% leaves only half the bar to shrink-wrap into */
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px light-dark(oklch(0% 0 0 / 0.1), oklch(0% 0 0 / 0.4));
+  color: var(--fg-bright);
+  font-size: 13px;
+  animation: diff-changed-in 0.18s ease-out;
+}
+
+@keyframes diff-changed-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* With no header bar (an empty diff), a bar-height strip to center in */
+.diff-changed-standalone {
+  height: 56px;
+}
+
+.diff-changed-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--row-height);
+  box-sizing: border-box;
+  padding: 0 6px 0 14px;
+}
+
+.diff-changed-summary {
+  display: flex;
+  /* Baseline, not center: the counts are a smaller mono font, whose box
+     centers a pixel higher than the label's text */
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.diff-changed-count {
+  color: var(--fg-muted);
+  font-weight: 400;
+}
+
+.diff-changed-row .btn {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.diff-changed-row .btn kbd {
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px solid color-mix(in oklab, currentColor 45%, transparent);
+  border-radius: 3px;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.line-counts {
+  display: inline-flex;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.diff-changed-files {
+  /* The summary row sets the card's width, so the list doesn't widen it:
+     long paths truncate instead, and a big change scrolls, about 15 rows at
+     most */
+  contain: inline-size;
+  max-height: min(40vh, 340px);
+  list-style: none;
+  margin: 0;
+  padding: 6px 14px 8px;
+  border-top: 1px solid var(--border);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.diff-changed-files li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.diff-changed-name {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: auto;
+}
+
+.diff-changed-status {
+  color: var(--fg-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Comments-disabled banner. Blue-tinted info surface: a low-chroma --blue
+   wash over the canvas, with text and links climbing the --blue lightness
+   ramp. */
+.comments-disabled-banner {
+  background: color-mix(in oklab, var(--blue) 16%, var(--bg-canvas));
+  border-bottom: 1px solid color-mix(in oklab, var(--blue) 32%, var(--bg-canvas));
+  color: var(--blue-text);
+  padding: 8px 16px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.comments-disabled-banner a {
+  color: var(--blue-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Empty diff message */
+.empty-diff {
+  padding: 20px;
+  font-size: 16px;
+}
+
+.empty-diff code {
+  padding: 2px 4px;
+  background: var(--bg-muted);
+  border-radius: 3px;
+  color: var(--fg-bright);
+  font-size: 14px;
+}
+
+/* A failure that stops the page from loading, e.g. a missing token */
+.error-panel {
+  max-width: 560px;
+  margin: 30vh auto 0;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in oklab, var(--red) 45%, transparent);
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--red) 8%, var(--bg-canvas));
+  font-family: var(--font-sans);
+}
+
+.error-panel h1 {
+  margin: 0 0 6px;
+  color: var(--red);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.error-panel p {
+  margin: 0;
+  color: var(--fg);
+  font-size: 14px;
+}
+
+.error-panel code {
+  padding: 1px 4px;
+  background: var(--bg-muted);
+  border-radius: 3px;
+  color: var(--fg-bright);
+  font-size: 13px;
+}
+
+.help-modal kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  /* Not mono, for the modifier symbols, as in .tooltip-popup kbd */
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--fg-bright);
+  min-width: 18px;
+  text-align: center;
+}
+
+/* --- PR header --- */
+
+.pr-header {
+  max-width: 1800px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 12px 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.pr-header-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pr-branches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pr-branch-arrow {
+  color: var(--fg-muted);
+}
+
+.pr-branch-select {
+  padding: 4px 8px;
+  background: var(--bg-control);
+  color: var(--fg-bright);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.pr-branch-select:disabled {
+  opacity: 0.6;
+}
+
+.pr-commits {
+  position: relative;
+}
+
+.pr-commits summary {
+  cursor: pointer;
+  color: var(--fg-dim);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pr-commit-list {
+  position: absolute;
+  z-index: 60;
+  margin: 6px 0 0;
+  padding: 8px 12px;
+  list-style: none;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px light-dark(oklch(0% 0 0 / 0.12), oklch(0% 0 0 / 0.4));
+  max-height: 40vh;
+  overflow-y: auto;
+  min-width: 320px;
+}
+
+.pr-commit-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+  white-space: nowrap;
+}
+
+.pr-commit-list code {
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.pr-commit-subject {
+  color: var(--fg-bright);
+}
+
+.pr-meta {
+  color: var(--fg-muted);
+}
+
+.pr-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 4px;
+}
+
+.merge-message {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 320px;
+  min-width: 220px;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.merge-message textarea {
+  padding: 6px 8px;
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--fg-bright);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  resize: vertical;
+}
+
+.delete-branch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+  color: var(--fg-dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.merge-split {
+  position: relative;
+  display: flex;
+}
+
+.merge-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.merge-caret {
+  padding: 6px 8px;
+  background: var(--green);
+  border: 1px solid transparent;
+  border-left: 1px solid light-dark(rgb(255 255 255 / 35%), rgb(0 0 0 / 25%));
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.merge-caret:hover:not(:disabled) {
+  background: var(--green-bright);
+}
+
+.merge-caret:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.merge-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 4px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px light-dark(oklch(0% 0 0 / 0.12), oklch(0% 0 0 / 0.4));
+}
+
+.merge-menu button {
+  padding: 6px 10px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--fg-bright);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  text-align: left;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+
+.merge-menu button:hover {
+  background: var(--bg-control-hover);
+}
+
+.close-review {
+  margin-left: auto;
+}
+
+.conflict-banner {
+  padding: 8px 12px;
+  background: color-mix(in oklab, var(--red) 10%, var(--bg-canvas));
+  border: 1px solid color-mix(in oklab, var(--red) 45%, transparent);
+  border-radius: 6px;
+  color: var(--red);
+  font-size: 13px;
+}
+
+/* Comments whose anchors no longer resolve, above the diff */
+.outdated-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.outdated-comments h3 {
+  margin: 0 0 2px;
+  color: var(--amber);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.outdated-comment {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.outdated-comment-location {
+  flex: none;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.outdated-comment .comment-quote {
+  flex: 0 1 auto;
+}
+
+.outdated-comment-text {
+  flex: 1;
+  overflow: hidden;
+  color: var(--fg-bright);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A comment in the diff */
+.comment-annotation {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.comment-annotation-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.comment-annotation-body .comment-quote {
+  flex: none;
+}
+
+.comment-annotation-text {
+  color: var(--fg-bright);
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The settled review */
+.decision-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: light-dark(oklch(0% 0 0 / 0.35), oklch(0% 0 0 / 0.55));
+}
+
+.decision-card {
+  padding: 18px 24px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  color: var(--fg-bright);
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: 0 8px 32px light-dark(oklch(0% 0 0 / 0.2), oklch(0% 0 0 / 0.5));
+}
+
+.decision-card code {
+  color: var(--fg-dim);
+  font-family: var(--font-mono);
+}
+
+/* Phone widths. The same breakpoint is narrowQuery in App.tsx, which turns
+   the file tree into a drawer: it starts closed, opens over the diff, and
+   closes when a file is picked. Everything else here makes the header bar
+   and file headers fit a phone without scrolling the page sideways. */
+@media (width < 700px) {
+  .diff-body {
+    position: relative;
+  }
+
+  /* Over the diff rather than beside it, so opening it doesn't reflow the
+     diff. The backdrop sits between the tree and the diff in the DOM, which
+     also keeps the diff's left padding (.file-tree + .codeview-root). */
+  .file-tree {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    width: min(320px, calc(100% - 48px));
+    border-right: 1px solid var(--border);
+    box-shadow: 0 4px 16px light-dark(oklch(0% 0 0 / 0.1), oklch(0% 0 0 / 0.4));
+  }
+
+  .file-tree-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 19;
+    background: rgba(0, 0, 0, 0.5);
+  }
+
+  /* Header bar: the count and Clear stay. The track, the word "files", and
+     the diff command go, and the directory takes whatever room is left. The
+     command is still in the popover. */
+  .progress-bar {
+    gap: 8px;
+  }
+
+  .diff-dir {
+    flex-shrink: 1;
+  }
+
+  .diff-command,
+  .progress-track,
+  .progress-files {
+    display: none;
+  }
+
+  .progress-count {
+    margin-left: auto;
+  }
+
+  /* File headers: more room for the name. The copy button goes; a long press
+     on the name selects it for copying. */
+  .file-header {
+    gap: 8px;
+    padding: 5px 10px;
+  }
+
+  .file-header .copy-button {
+    display: none;
+  }
+
+  /* Truncate from the start, keeping the end of the path, which has the
+     file name. The ellipsis goes on the end side of an rtl box; the path
+     inside keeps its own ltr order. */
+  .file-header-name {
+    direction: rtl;
+  }
+
+  .file-header-path {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  /* iOS zooms the page in on focus of a text field under 16px */
+  .comment-form textarea {
+    font-size: 16px;
+  }
+
+  .pr-header {
+    padding: 10px 12px 0;
+  }
+
+  .merge-message {
+    flex-basis: 100%;
+  }
+
+  .close-review {
+    margin-left: 0;
+  }
+}

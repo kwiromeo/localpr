@@ -1,0 +1,25 @@
+<!--
+  ~ This Source Code Form is subject to the terms of the Mozilla Public
+  ~ License, v. 2.0. If a copy of the MPL was not distributed with this
+  ~ file, you can obtain one at https://mozilla.org/MPL/2.0/.
+  ~
+  ~ Copyright Oxide Computer Company
+-->
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>skepsis</title>
+    <!-- Sets data-theme from the stored preference. Deliberately a classic
+         (render-blocking) script so a forced theme applies before first
+         paint. Served by the API server; reaches it via the Vite proxy in
+         dev. Relative, like every URL the page uses. -->
+    <script src="api/theme.js" vite-ignore></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
