@@ -22,9 +22,11 @@ jobs:
         with:
           go-version: '1.24'
           cache-dependency-path: go.sum
+      - name: Install Task
+        run: go install github.com/go-task/task/v3/cmd/task@v3.55.0
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
       - name: Test
-        run: make test
+        run: task test
       - name: E2E tests
-        run: make e2e
+        run: task e2e

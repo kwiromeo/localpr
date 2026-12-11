@@ -19,12 +19,13 @@ the review is closed.
 
 ## Build and test
 
-`make web` builds the page into `internal/web/dist` (required before any Go
-build, because of the embed). `make build` produces `bin/localpr`.
-`make test` runs `go test ./...`, `tsc --noEmit`, and the Vitest unit tests.
-`make e2e` builds the binary and runs Playwright (needs
-`npx playwright install chromium` once). Format with `npm run fmt`; lint with
-`npm run lint`.
+Builds use [Task](https://taskfile.dev) (`Taskfile.yml`); install it with
+`go install github.com/go-task/task/v3/cmd/task@latest`. `task web` builds the
+page into `internal/web/dist` (required before any Go build, because of the
+embed). `task build` produces `bin/localpr`. `task test` runs `go test ./...`,
+`tsc --noEmit`, and the Vitest unit tests. `task e2e` builds the binary and
+runs Playwright (needs `npx playwright install chromium` once). Format with
+`npm run fmt`; lint with `npm run lint`.
 
 Local review state lives in `.localpr/reviews.db`, added to
 `.git/info/exclude` at startup so it never dirties the worktree.

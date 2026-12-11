@@ -11,7 +11,7 @@ import { devices, type PlaywrightTestConfig } from '@playwright/test'
 /**
  * See https://playwright.dev/docs/test-configuration. Each test boots its own
  * localpr binary against its own temp repo (see e2e/localpr.spec.ts), so there
- * is no shared webServer. `make e2e` builds the binary and the embedded page
+ * is no shared webServer. `task e2e` builds the binary and the embedded page
  * first.
  */
 export default {
