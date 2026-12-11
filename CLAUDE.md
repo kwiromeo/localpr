@@ -24,8 +24,9 @@ Builds use [Task](https://taskfile.dev) (`Taskfile.yml`); install it with
 page into `internal/web/dist` (required before any Go build, because of the
 embed). `task build` produces `bin/localpr`. `task test` runs `go test ./...`,
 `tsc --noEmit`, and the Vitest unit tests. `task e2e` builds the binary and
-runs Playwright (needs `npx playwright install chromium` once). Format with
-`npm run fmt`; lint with `npm run lint`.
+runs Playwright (needs `npx playwright install chromium` once). `task install`
+installs the `localpr` command into `GOBIN`. Format with `npm run fmt`; lint
+with `npm run lint`.
 
 Local review state lives in `.localpr/reviews.db`, added to
 `.git/info/exclude` at startup so it never dirties the worktree.

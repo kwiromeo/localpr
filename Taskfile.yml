@@ -14,6 +14,12 @@ tasks:
       - go build ./...
       - go build -o bin/localpr ./cmd/localpr
 
+  install:
+    desc: Install the localpr command into GOBIN
+    deps: [web]
+    cmds:
+      - go install ./cmd/localpr
+
   test:
     desc: Run the Go and frontend tests and the type check
     deps: [web]
