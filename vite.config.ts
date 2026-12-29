@@ -25,9 +25,9 @@ export default defineConfig({
     outDir: 'internal/web/dist',
     emptyOutDir: true,
   },
-  // The highlighter worker loads languages and themes with dynamic imports.
-  // The default IIFE format can't code-split, so it would inline every one
-  // of them; ES module workers keep them as lazy chunks.
+  // The highlighter worker loads languages and themes with dynamic imports. The
+  // default IIFE format can't code-split, so it would inline every one of them;
+  // ES module workers keep them as lazy chunks.
   worker: { format: 'es' },
   server: {
     proxy: {

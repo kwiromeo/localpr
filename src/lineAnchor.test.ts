@@ -164,7 +164,11 @@ describe('relocateLine', () => {
   })
 
   it('follows lines inserted far above', () => {
-    const diffs = { base: BASE, wc1: WC, wc2: edit(WC, 2, 0, '  // one', '  // two') }
+    const diffs = {
+      base: BASE,
+      wc1: WC,
+      wc2: edit(WC, 2, 0, '  // one', '  // two'),
+    }
     expect(relocate(diffs, 18)).toEqual(all(20))
     expect(relocate(diffs, 19)).toEqual(all(21))
     expect(relocate(diffs, 15)).toEqual(all(17))
@@ -299,15 +303,25 @@ describe('relocateLine', () => {
     // A line a few from the start is anchored by it.
     expect(relocate(diffs, 1)).toEqual(all(1))
     expect(relocate(diffs, 3)).toEqual(all(3))
-    // Only whole-file diffs know where the file ends. Too far from either
-    // end, it's ambiguous.
-    expect(relocate(diffs, 14)).toEqual({ pp: null, pw: null, wp: null, ww: 16 })
+    // Only whole-file diffs know where the file ends. Too far from either end,
+    // it's ambiguous.
+    expect(relocate(diffs, 14)).toEqual({
+      pp: null,
+      pw: null,
+      wp: null,
+      ww: 16,
+    })
     expect(relocate(diffs, 8)).toEqual(all(null))
   })
 
   it('keeps the line when only the base moved', () => {
     // A rebase changed f1 under an otherwise unchanged working copy.
-    const diffs = { base: BASE, base2: edit(BASE, 2, 1, '  return one'), wc1: WC, wc2: WC }
+    const diffs = {
+      base: BASE,
+      base2: edit(BASE, 2, 1, '  return one'),
+      wc1: WC,
+      wc2: WC,
+    }
     expect(relocate(diffs, 18)).toEqual(all(18))
     expect(relocate(diffs, 19)).toEqual(all(19))
   })
@@ -329,7 +343,11 @@ describe('relocateLine', () => {
     const wc1 = edit(BASE, 18, 1)
 
     it('keeps a deleted line while the base is unchanged', () => {
-      const diffs = { base: BASE, wc1, wc2: edit(wc1, 2, 0, '// one', '// two') }
+      const diffs = {
+        base: BASE,
+        wc1,
+        wc2: edit(wc1, 2, 0, '// one', '// two'),
+      }
       expect(relocate(diffs, 18, 'deletions')).toEqual(all(18))
     })
 

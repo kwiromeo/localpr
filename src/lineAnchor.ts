@@ -133,7 +133,10 @@ function locate(file: FileDiffMetadata, side: Side, line: number): Location {
       if (line >= at && line < at + len) {
         return content.type === 'context'
           ? { line: otherAt + line - at }
-          : { block: { start: at, count: len }, other: { start: otherAt, count: otherLen } }
+          : {
+              block: { start: at, count: len },
+              other: { start: otherAt, count: otherLen },
+            }
       }
       at += len
       otherAt += otherLen
@@ -221,8 +224,8 @@ function mappedRange(
       ? [there.line, there.line]
       : [there.other.start, lastOf(there.other)]
   }
-  // Part of a change: whatever after has between the base lines on either
-  // side of that change, plus any change blocks that took those lines too.
+  // Part of a change: whatever after has between the base lines on either side
+  // of that change, plus any change blocks that took those lines too.
   const above = locate(after, pivot, here.other.start - 1)
   const below = locate(after, pivot, here.other.start + here.other.count)
   return [

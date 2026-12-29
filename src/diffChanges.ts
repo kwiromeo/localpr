@@ -77,15 +77,21 @@ export function diffChanges(
     const b = changeLines(c)
     const additions = missing(b.added, a.added) + missing(a.deleted, b.deleted)
     const deletions = missing(a.added, b.added) + missing(b.deleted, a.deleted)
-    // A binary file or one whose lines only moved has no counts; its object
-    // ID still tells whether it changed.
+    // A binary file or one whose lines only moved has no counts; its object ID
+    // still tells whether it changed.
     const same =
       o &&
       additions === 0 &&
       deletions === 0 &&
       o.newObjectId === c.newObjectId &&
       o.mode === c.mode
-    if (!same) changes.push({ name, status: o ? 'changed' : 'added', additions, deletions })
+    if (!same)
+      changes.push({
+        name,
+        status: o ? 'changed' : 'added',
+        additions,
+        deletions,
+      })
   }
   return changes
 }

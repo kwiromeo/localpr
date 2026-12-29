@@ -26,7 +26,8 @@ function stop(code) {
   for (const child of children) {
     if (child.pid === undefined) continue
     try {
-      // The group, not just the leader: `go run` execs the real server below it.
+      // The group, not just the leader: `go run` execs the real server below
+      // it.
       process.kill(-child.pid, 'SIGTERM')
     } catch {
       // Already gone.

@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "typescript", "unicorn", "oxc"],
+  "jsPlugins": ["./scripts/oxlint-comment-style.mjs"],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -49,7 +50,10 @@
     // and drops its selection styling, so dropping the dep breaks the cursor).
     "react/refs": "off",
     "react/memo-dependencies": "off",
-    "react/exhaustive-effect-dependencies": "off"
+    "react/exhaustive-effect-dependencies": "off",
+    // Comments are `//` lines within 80 columns; bare block comments are
+    // rewritten in place and long runs are rewrapped.
+    "local/comment-style": ["error", { "width": 80 }]
   },
   "ignorePatterns": ["dist/", "node_modules/"]
 }

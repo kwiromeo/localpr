@@ -81,7 +81,10 @@ const queryClient = new QueryClient({
 // themes is purely a CSS flip (a single theme would retokenize on every
 // toggle). Shared with the worker pool's highlighter, which is initialized
 // separately.
-const DIFF_THEME = { light: 'github-light-default', dark: 'github-dark-default' } as const
+const DIFF_THEME = {
+  light: 'github-light-default',
+  dark: 'github-dark-default',
+} as const
 
 // Highlights (WASM lexers, beta in @pierre/diffs 1.6) rather than the default
 // Shiki. It has fewer languages (about 80); the rest render as plain text, with
@@ -93,17 +96,16 @@ const INLINE_SLOT = 'comment-inline'
 
 const HIGHLIGHTER: HighlighterTypes = canUseWASM() ? 'highlights' : 'shiki-js'
 
-// How often the page asks /api/diff-hash whether the diff changed on disk.
-// The e2e tests shorten it with ?poll-ms=.
+// How often the page asks /api/diff-hash whether the diff changed on disk. The
+// e2e tests shorten it with ?poll-ms=.
 const POLL_MS = Number(new URLSearchParams(window.location.search).get('poll-ms')) || 4000
 
 // The /api/theme.js boot script in index.html stamps the stored theme
 // preference onto <html> as data-theme before this bundle loads, so CSS pins
-// color-scheme (and our light-dark() tokens resolve to the forced side)
-// before first paint. Read it back as the initial client state; /api/theme
-// is the source of truth from then on. The diff shadow roots don't inherit
-// the page's color-scheme and are pinned separately via the CodeView
-// themeType option.
+// color-scheme (and our light-dark() tokens resolve to the forced side) before
+// first paint. Read it back as the initial client state; /api/theme is the
+// source of truth from then on. The diff shadow roots don't inherit the page's
+// color-scheme and are pinned separately via the CodeView themeType option.
 const themeAttr = document.documentElement.dataset['theme']
 const initialTheme: ThemeMode = (THEME_MODES as readonly (string | undefined)[]).includes(
   themeAttr,
@@ -278,10 +280,10 @@ function quoteText(
 // In split mode the diffs library renders pure adds ('new') and pure deletes
 // ('deleted') as a single full-width column. We want them laid out like every
 // other file — additions on the right, an empty deletions side on the left —
-// and the column-dropping is the only thing the renderer keys off the type
-// (we render our own headers), so coerce it before handing files to CodeView.
-// Files without hunks keep their type so file-level annotations span the
-// available width. Mutates in place to keep object identity stable.
+// and the column-dropping is the only thing the renderer keys off the type (we
+// render our own headers), so coerce it before handing files to CodeView. Files
+// without hunks keep their type so file-level annotations span the available
+// width. Mutates in place to keep object identity stable.
 function normalizeFileType(f: FileDiffMetadata): FileDiffMetadata {
   if (f.hunks.length > 0 && (f.type === 'new' || f.type === 'deleted')) f.type = 'change'
   return f
@@ -319,8 +321,8 @@ function isEmptyFileDiff(file: FileDiffMetadata): boolean {
   )
 }
 
-// Hunkless diffs have no body, so the ones we can describe get a message in
-// its place. Binary and mode-only changes have nothing useful to say yet.
+// Hunkless diffs have no body, so the ones we can describe get a message in its
+// place. Binary and mode-only changes have nothing useful to say yet.
 function fileNotice(file: FileDiffMetadata): string | null {
   if (file.type === 'rename-pure') return 'File renamed without changes'
   if (isEmptyFileDiff(file)) return 'File is empty'
@@ -329,9 +331,9 @@ function fileNotice(file: FileDiffMetadata): string | null {
 
 // The file tree's per-row status marker, from the diff's change type. Read
 // before normalizeFileType erases new/deleted. Plain modifications get no
-// marker: in a diff nearly every file is modified, and the tree colors a
-// marked row's whole name in its status color, which would turn the tree
-// blue. Only the exceptions (added, deleted, renamed) stand out.
+// marker: in a diff nearly every file is modified, and the tree colors a marked
+// row's whole name in its status color, which would turn the tree blue. Only
+// the exceptions (added, deleted, renamed) stand out.
 const TREE_STATUS: Record<FileDiffMetadata['type'], GitStatus | null> = {
   change: null,
   new: 'added',
@@ -341,9 +343,9 @@ const TREE_STATUS: Record<FileDiffMetadata['type'], GitStatus | null> = {
 }
 
 // Diff files are shown in file-tree order (directories before files at each
-// level, then by name), so scrolling the diff walks the tree top to bottom.
-// The tree gets the same list as presorted prepared input, which keeps input
-// order and skips the library's own sort, so the two can't disagree.
+// level, then by name), so scrolling the diff walks the tree top to bottom. The
+// tree gets the same list as presorted prepared input, which keeps input order
+// and skips the library's own sort, so the two can't disagree.
 function compareTreeOrder(a: string, b: string): number {
   const as = a.split('/')
   const bs = b.split('/')
@@ -354,8 +356,8 @@ function compareTreeOrder(a: string, b: string): number {
     if (aDir !== bDir) return aDir ? -1 : 1
     if (as[i] !== bs[i]) return as[i]!.localeCompare(bs[i]!)
   }
-  // Only reached when every component matched: a length mismatch would have
-  // hit the dir/file check on the shorter path's last component.
+  // Only reached when every component matched: a length mismatch would have hit
+  // the dir/file check on the shorter path's last component.
   return 0
 }
 
@@ -363,20 +365,20 @@ function compareTreeOrder(a: string, b: string): number {
 // viewed-file row decoration. The sprite is zero-sized because the library
 // inserts a custom sheet as a rendered element, not hidden like its own. This
 // is also what gets passed to setIcons() to re-render rows when viewed state
-// changes: the decoration renderer is fixed at construction and the library
-// has no invalidate call, but setIcons re-renders unconditionally.
+// changes: the decoration renderer is fixed at construction and the library has
+// no invalidate call, but setIcons re-renders unconditionally.
 const TREE_ICONS = {
   set: 'minimal',
   spriteSheet:
     '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true"><symbol id="skepsis-check" viewBox="0 0 16 16"><path fill="currentColor" d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></symbol></svg>',
 } as const
 
-// Shadow-root CSS the --trees-* hooks can't express: the search box sits
-// flush against the top (the library only pads it horizontally, by
-// --trees-padding-inline = 16px, so 12px reads as even with the sides), and
-// the viewed check should read as done, not muted. The library sizes the
-// decoration for truncatable text (flex-basis 0, shrinkable), so a long file
-// name squeezes the check to nothing; it must keep its width.
+// Shadow-root CSS the --trees-* hooks can't express: the search box sits flush
+// against the top (the library only pads it horizontally, by
+// --trees-padding-inline = 16px, so 12px reads as even with the sides), and the
+// viewed check should read as done, not muted. The library sizes the decoration
+// for truncatable text (flex-basis 0, shrinkable), so a long file name squeezes
+// the check to nothing; it must keep its width.
 const TREE_CSS = `
   [data-file-tree-search-container] {
     padding-top: 12px;
@@ -476,10 +478,10 @@ const DIFF_CSS = `
   }
 `
 
-/* Comments anchor to the additions side (the new file), so the comment "+"
-   only works there. Hide it on the deletions side — the whole left column in
-   split mode, and change-deletion lines in unified mode — so it doesn't appear
-   where clicking is a no-op. */
+// Comments anchor to the additions side (the new file), so the comment "+" only
+// works there. Hide it on the deletions side — the whole left column in split
+// mode, and change-deletion lines in unified mode — so it doesn't appear where
+// clicking is a no-op.
 const ADDITIONS_ONLY_CSS = `
   [data-deletions] [data-gutter-utility-slot],
   [data-line-type='change-deletion'] [data-gutter-utility-slot] {
@@ -617,11 +619,11 @@ function CommentForm({
   )
 }
 
-/* Tooltip for the header buttons, portaled to document.body so it paints over
-   the diff bodies — a CSS ::after tooltip on the buttons is trapped one
-   stacking context below them and interleaves with the code text. `children`
-   is the trigger button itself (Base UI merges its hover/focus handlers onto
-   it). Replaces the native `title`, whose ~1s delay felt sluggish. */
+// Tooltip for the header buttons, portaled to document.body so it paints over
+// the diff bodies — a CSS ::after tooltip on the buttons is trapped one
+// stacking context below them and interleaves with the code text. `children` is
+// the trigger button itself (Base UI merges its hover/focus handlers onto it).
+// Replaces the native `title`, whose ~1s delay felt sluggish.
 function Tip({
   text,
   closeOnClick,
@@ -781,7 +783,8 @@ function FileHeader({
   collapsed: boolean
   focused: boolean
   showExpand: boolean
-  // Non-null when the expand button is shown but can't act; used as its tooltip.
+  // Non-null when the expand button is shown but can't act; used as its
+  // tooltip.
   expandDisabledReason: string | null
   expanded: boolean
   onToggleCollapse: () => void
@@ -793,8 +796,8 @@ function FileHeader({
     <div
       className={'file-header' + (focused ? ' focused' : '')}
       onPointerDown={(e) => {
-        // Firefox keeps old selections when clicking user-select: none.
-        // Clear them before this gesture so only a new drag blocks collapse.
+        // Firefox keeps old selections when clicking user-select: none. Clear
+        // them before this gesture so only a new drag blocks collapse.
         if (e.button === 0 && !e.shiftKey) window.getSelection()?.removeAllRanges()
       }}
       onClick={() => {
@@ -874,8 +877,8 @@ function FileHeader({
   )
 }
 
-// Sidebar octicons for the file tree toggle: a two-pane frame with a chevron
-// in the main pane pointing the way the sidebar will go.
+// Sidebar octicons for the file tree toggle: a two-pane frame with a chevron in
+// the main pane pointing the way the sidebar will go.
 function SidebarIcon({ open }: { open: boolean }) {
   const frame =
     'M1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25V1.75C0 .784.784 0 1.75 0ZM1.5 1.75v12.5c0 .138.112.25.25.25H4.5v-13H1.75a.25.25 0 0 0-.25.25ZM6 14.5h8.25a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25H6Z'
@@ -891,8 +894,8 @@ function SidebarIcon({ open }: { open: boolean }) {
 }
 
 // The file tree sidebar (@pierre/trees). Selection is two-way: clicking a row
-// scrolls the diff to that file, and the focused file (which tracks scroll)
-// is mirrored back as the selected row.
+// scrolls the diff to that file, and the focused file (which tracks scroll) is
+// mirrored back as the selected row.
 function FileTreePanel({
   paths,
   gitStatus,
@@ -907,9 +910,9 @@ function FileTreePanel({
   focusedFile: string | null
   onSelectFile: (path: string) => void
 }) {
-  // The listener fires synchronously for programmatic selection too; this
-  // marks those so mirroring the focused file into the tree doesn't scroll
-  // the diff back to it.
+  // The listener fires synchronously for programmatic selection too; this marks
+  // those so mirroring the focused file into the tree doesn't scroll the diff
+  // back to it.
   const syncingRef = useRef(false)
   const onSelectFileRef = useRef(onSelectFile)
   onSelectFileRef.current = onSelectFile
@@ -928,7 +931,10 @@ function FileTreePanel({
     unsafeCSS: TREE_CSS,
     renderRowDecoration: ({ item }) =>
       item.kind === 'file' && viewedRef.current.has(item.path)
-        ? { icon: { name: 'skepsis-check', width: 14, height: 14 }, title: 'Viewed' }
+        ? {
+            icon: { name: 'skepsis-check', width: 14, height: 14 },
+            title: 'Viewed',
+          }
         : null,
     onSelectionChange: (selected) => {
       if (syncingRef.current || selected.length !== 1) return
@@ -982,9 +988,9 @@ function treeSearchInput(): HTMLInputElement | null {
   return document.querySelector('.file-tree')?.shadowRoot?.querySelector('input') ?? null
 }
 
-// Focus the file tree's search box. The library's own focus logic only fires
-// on its closed→open transition, so focus directly. Returns false when the
-// tree is hidden.
+// Focus the file tree's search box. The library's own focus logic only fires on
+// its closed→open transition, so focus directly. Returns false when the tree is
+// hidden.
 function focusTreeSearch(): boolean {
   const input = treeSearchInput()
   if (!input) return false
@@ -992,9 +998,9 @@ function focusTreeSearch(): boolean {
   return true
 }
 
-// The directory localpr runs in, to tell tabs on different checkouts apart,
-// and the diff command. The popover has both in full, since the chip
-// ellipsizes them when the bar is short.
+// The directory localpr runs in, to tell tabs on different checkouts apart, and
+// the diff command. The popover has both in full, since the chip ellipsizes
+// them when the bar is short.
 function DiffSource({
   repo,
   cwd,
@@ -1093,7 +1099,8 @@ function ProgressBar({
         />
       </div>
       <span className="progress-count">
-        {viewedCount}/{total} <span className="progress-files">files </span>viewed
+        {viewedCount}/{total} <span className="progress-files">files </span>
+        viewed
       </span>
       <Tip text="Mark all files unviewed">
         <button
@@ -1495,8 +1502,8 @@ function PrHeader({
   const [deleteHead, setDeleteHead] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)
-  // Reseed the merge message when the branches change, but keep the
-  // reviewer's edits across ordinary re-renders.
+  // Reseed the merge message when the branches change, but keep the reviewer's
+  // edits across ordinary re-renders.
   const seededKey = useRef(`${meta.baseBranch}|${meta.headBranch}`)
   useEffect(() => {
     const key = `${meta.baseBranch}|${meta.headBranch}`
@@ -1742,12 +1749,15 @@ function OutdatedComments({
   comments,
   onDelete,
 }: {
+  title: string
   comments: StoredComment[]
   onDelete: (id: number) => void
 }) {
   return (
     <section className="outdated-comments">
-      <h3>Outdated comments ({comments.length})</h3>
+      <h3>
+        {title} ({comments.length})
+      </h3>
       {comments.map((comment) => (
         <div className="outdated-comment" key={comment.id}>
           <span className="outdated-comment-location">
@@ -1799,11 +1809,11 @@ function DiffView() {
   // Files the user expanded via the header's expand-all-lines button: these are
   // re-parsed with whole-file context so every collapsed region is revealed.
   const [expandedFiles, setExpandedFiles] = useState<Record<string, boolean>>({})
-  // The comment box the user opened: the lines it covers, first to `line`,
-  // and their side (deletions only with --send), with the file's diff it was
-  // placed in. It opens under `line`. What's shown is `composing`, below,
-  // which follows the lines into a refetched diff. Opened from a text
-  // selection, it also has the selection.
+  // The comment box the user opened: the lines it covers, first to `line`, and
+  // their side (deletions only with --send), with the file's diff it was placed
+  // in. It opens under `line`. What's shown is `composing`, below, which
+  // follows the lines into a refetched diff. Opened from a text selection, it
+  // also has the selection.
   const [composingState, setComposing] = useState<{
     file: string
     side: Side
@@ -1825,8 +1835,8 @@ function DiffView() {
   const draftRef = useRef('')
   const seededFromInitialLoad = useRef(false)
   const qc = useQueryClient()
-  // The PR's branches, commits, and last strategy, for the header. It also
-  // says whether a pair has been chosen yet: the diff is asked for only then.
+  // The PR's branches, commits, and last strategy, for the header. It also says
+  // whether a pair has been chosen yet: the diff is asked for only then.
   const { data: prMeta, error: prMetaError } = useQuery({
     queryKey: ['pr-meta'],
     queryFn: () => apiFetch<PrMeta>('api/pr-meta'),
@@ -1840,14 +1850,14 @@ function DiffView() {
       const diff = await apiFetch<DiffResponse>('api/diff')
       // The last poll's hash can predate the page's own writes (a comment),
       // which would raise the banner until the next poll, and a poll still in
-      // flight can land after this with the old hash. This diff is at least
-      // as fresh as either, so it stands in for both.
+      // flight can land after this with the old hash. This diff is at least as
+      // fresh as either, so it stands in for both.
       await qc.cancelQueries({ queryKey: ['diff-hash'] })
       qc.setQueryData<DiffHashResponse>(['diff-hash'], { hash: diff.patchHash })
       return diff
     },
-    // Coming back to the tab refetches the hash below, which raises the
-    // banner. Swapping the diff in place would change it under the reader.
+    // Coming back to the tab refetches the hash below, which raises the banner.
+    // Swapping the diff in place would change it under the reader.
     refetchOnWindowFocus: false,
     // The server is local, so a failure is git failing, which a retry rarely
     // fixes. Retrying would only hold off the error for several seconds.
@@ -1867,7 +1877,8 @@ function DiffView() {
     refetchInterval: POLL_MS,
   })
   const diffChanged = !!data && !!hashData && hashData.hash !== data.patchHash
-  // Refreshing the diff also refreshes the PR header, whose head may have moved.
+  // Refreshing the diff also refreshes the PR header, whose head may have
+  // moved.
   const refreshDiff = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ['diff'] })
     void qc.invalidateQueries({ queryKey: ['pr-meta'] })
@@ -1878,14 +1889,14 @@ function DiffView() {
     queryKey: ['diff-preview', hashData?.hash],
     queryFn: () => apiFetch<DiffResponse>('api/diff'),
     enabled: diffChanged,
-    // Each new hash is a new key. Keep listing the last preview's files
-    // until the new one loads, rather than emptying the list in between.
+    // Each new hash is a new key. Keep listing the last preview's files until
+    // the new one loads, rather than emptying the list in between.
     placeholderData: keepPreviousData,
   })
 
   // A refetch that fails (Refresh, or the one after a comment) keeps the diff
-  // already on screen, so say so in a toast instead of replacing the page.
-  // The banner stays up if the diff changed, and Refresh tries again.
+  // already on screen, so say so in a toast instead of replacing the page. The
+  // banner stays up if the diff changed, and Refresh tries again.
   const reportedErrorAt = useRef(0)
   useEffect(() => {
     if (!error || !data || errorUpdatedAt === reportedErrorAt.current) return
@@ -1900,8 +1911,8 @@ function DiffView() {
   }, [repo, revset])
 
   // Seed collapse state. Viewed files start collapsed on the first fetch.
-  // Generated files start collapsed whenever they first appear, so one a
-  // later fetch brings in is collapsed too, but one the user opened stays open.
+  // Generated files start collapsed whenever they first appear, so one a later
+  // fetch brings in is collapsed too, but one the user opened stays open.
   useEffect(() => {
     if (!data) return
     const firstLoad = !seededFromInitialLoad.current
@@ -1914,7 +1925,10 @@ function DiffView() {
           (generated.has(file) || (firstLoad && data.viewed[file] === hash)),
       )
       if (seeded.length === 0) return prev
-      return { ...prev, ...Object.fromEntries(seeded.map(([file]) => [file, true])) }
+      return {
+        ...prev,
+        ...Object.fromEntries(seeded.map(([file]) => [file, true])),
+      }
     })
   }, [data])
 
@@ -1940,19 +1954,19 @@ function DiffView() {
   const mutateTheme = themeMutation.mutate
 
   // Two-state toggle over the three-state model, per
-  // https://lea.verou.me/blog/2026/dark-mode-toggles/: flip to the opposite
-  // of what's on screen, and when that lands on what the OS already says,
-  // store 'system' rather than pinning the same value. So the press after an
-  // override returns to following the OS, with no third state in the UI.
-  //
+  // https://lea.verou.me/blog/2026/dark-mode-toggles/: flip to the opposite of
+  // what's on screen, and when that lands on what the OS already says, store
+  // 'system' rather than pinning the same value. So the press after an override
+  // returns to following the OS, with no third state in the UI.
+
   // The OS preference is consulted here and only here — on user interaction.
   // Reacting to an OS change by clearing a matching override would unpin the
   // preference of anyone whose desktop switches on a schedule.
-  //
+
   // Shared by the header button and the t shortcut, which toasts the return
-  // value. Reads the current mode from the query cache rather than closing
-  // over `theme`: the theme switch re-renders every CodeView item, so a
-  // second press during that render would otherwise see a stale mode.
+  // value. Reads the current mode from the query cache rather than closing over
+  // `theme`: the theme switch re-renders every CodeView item, so a second press
+  // during that render would otherwise see a stale mode.
   const toggleTheme = useCallback(() => {
     const cur = qc.getQueryData<ThemeResponse>(['theme'])?.theme ?? 'system'
     const curDark = cur === 'system' ? systemDark() : cur === 'dark'
@@ -2052,17 +2066,17 @@ function DiffView() {
 
   // Memoize patch parsing so it doesn't re-run on viewed state changes. These
   // are "partial" diffs (no full-file context), used for initial paint and as
-  // the fallback when full contents aren't available. A file swapped for
-  // a symlink, or the reverse, parses as two entries sharing one name.
-  // CodeView needs one item per id, so the merge helper folds them into
-  // a single entry first.
+  // the fallback when full contents aren't available. A file swapped for a
+  // symlink, or the reverse, parses as two entries sharing one name. CodeView
+  // needs one item per id, so the merge helper folds them into a single entry
+  // first.
   const patch = data?.patch
   // The last parse of each file. A refetch reuses it for a file whose content
   // hasn't changed, so the file keeps its identity: the open comment box stays
   // put (it can't relocate onto lines revealed by expansion, which a fresh
   // partial parse lacks) and the library keeps the file's expanded hunks.
-  // Mutated during render, like versionsRef below: the same patch always
-  // yields the same reuse.
+  // Mutated during render, like versionsRef below: the same patch always yields
+  // the same reuse.
   const parsedFilesRef = useRef(new Map<string, FileDiffMetadata>())
   const { patchFiles, treePaths, treeStatus } = useMemo(() => {
     if (!patch) return { patchFiles: [], treePaths: [], treeStatus: [] }
@@ -2143,9 +2157,9 @@ function DiffView() {
     }),
   })
 
-  // Map of loaded contents by file name, and the files whose contents are
-  // still loading. contentQueries is a fresh array each render, so this
-  // recomputes often, but it's just a small map build.
+  // Map of loaded contents by file name, and the files whose contents are still
+  // loading. contentQueries is a fresh array each render, so this recomputes
+  // often, but it's just a small map build.
   const { contentsByFile, loadingContents } = useMemo(() => {
     const map = new Map<string, FileContentsResponse>()
     const loading = new Set<string>()
@@ -2186,7 +2200,8 @@ function DiffView() {
             { context: Number.MAX_SAFE_INTEGER },
           ),
         ),
-        // parseDiffFromFile has no object IDs to give; relocateLine compares them.
+        // parseDiffFromFile has no object IDs to give; relocateLine compares
+        // them.
         prevObjectId: f.prevObjectId,
         newObjectId: f.newObjectId,
       }
@@ -2233,10 +2248,9 @@ function DiffView() {
     },
     [files, commentMutation],
   )
-  // A refetched diff can move the open comment box's line, or drop it. The
-  // box follows the line, and closes when it can't be placed: an open box
-  // blocks most shortcuts, and a box on the wrong line would write its
-  // comment there.
+  // A refetched diff can move the open comment box's line, or drop it. The box
+  // follows the line, and closes when it can't be placed: an open box blocks
+  // most shortcuts, and a box on the wrong line would write its comment there.
   const composing = useMemo(() => {
     if (!composingState) return null
     const { file, side, first, line, diff } = composingState
@@ -2250,9 +2264,9 @@ function DiffView() {
     // selection's columns still hold
     return { ...composingState, first: movedFirst, line: moved, diff: fileDiff }
   }, [composingState, files])
-  // Commit the move or the close in the same render, so the box never shows
-  // in its old place. A closed box's draft goes in a toast, since the box
-  // can't come back.
+  // Commit the move or the close in the same render, so the box never shows in
+  // its old place. A closed box's draft goes in a toast, since the box can't
+  // come back.
   const [closedDraft, setClosedDraft] = useState<{ text: string } | null>(null)
   if (composingState && composing !== composingState) {
     setComposing(composing)
@@ -2341,8 +2355,8 @@ function DiffView() {
   // Programmatic scrolls (n/p, j/k, collapse re-anchoring) must not re-derive
   // focus from intermediate scroll positions — n/p already set it. Mark before
   // issuing a scrollTo; onScroll skips focus sync while marked, and the mark
-  // expires shortly after scrolling settles (or immediately if no scroll
-  // event ever fires) so user scrolls sync focus again.
+  // expires shortly after scrolling settles (or immediately if no scroll event
+  // ever fires) so user scrolls sync focus again.
   const programmaticScrollRef = useRef(false)
   const scrollSettleTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const markProgrammaticScroll = useCallback(() => {
@@ -2376,11 +2390,11 @@ function DiffView() {
   // change makes the library re-render every item on its own. Neither is
   // isPartial: loadDiffFiles hydration flips it by mutating the fileDiff in
   // place, and the library re-renders the item itself when it does.
-  //
-  // The map is mutated during render, which is safe here: writes are
-  // idempotent per key and versions only increase, so a StrictMode double
-  // render or a discarded concurrent render can't produce an inconsistent
-  // version for a given key.
+
+  // The map is mutated during render, which is safe here: writes are idempotent
+  // per key and versions only increase, so a StrictMode double render or a
+  // discarded concurrent render can't produce an inconsistent version for a
+  // given key.
   const versionsRef = useRef(
     new Map<string, { key: string; fileDiff: FileDiffMetadata; version: number }>(),
   )
@@ -2390,15 +2404,14 @@ function DiffView() {
       const name = fileDiff.name
       // The worker pool caches highlighted output by cacheKey, which the
       // library defaults to the file name. A refetched diff with new content
-      // under the same name (e.g. right after a comment is written or
-      // resolved) would then render the stale highlight until reload. Key on
-      // the content hash, and separate the patch parse from the whole-file
-      // expand-all parse since they hold different lines for the same hash.
-      // Set it only once per object: loadDiffFiles hydrates a patch diff in
-      // place and gives it its own `:hydrated` key, and putting the patch key
-      // back would pair the hydrated lines with the patch-only highlight.
-      // The inputs never change for a given object anyway, since a new patch
-      // or hash means a new parse.
+      // under the same name (e.g. right after a comment is written or resolved)
+      // would then render the stale highlight until reload. Key on the content
+      // hash, and separate the patch parse from the whole-file expand-all parse
+      // since they hold different lines for the same hash. Set it only once per
+      // object: loadDiffFiles hydrates a patch diff in place and gives it its
+      // own `:hydrated` key, and putting the patch key back would pair the
+      // hydrated lines with the patch-only highlight. The inputs never change
+      // for a given object anyway, since a new patch or hash means a new parse.
       const hash = data.fileHashes[name] ?? ''
       fileDiff.cacheKey ??= `${name}|${hash}|${fileDiff === patchFiles[i] ? 'patch' : 'full'}`
       const annotations: DiffLineAnnotation<AnnotationMeta>[] = []
@@ -2410,8 +2423,8 @@ function DiffView() {
           metadata: { type: 'notice', message: notice },
         })
       }
-      // Comments the server re-anchored into this file. Stale ones live in
-      // the panel above the diff instead.
+      // Comments the server re-anchored into this file. Stale ones live in the
+      // panel above the diff instead.
       const commentKeys: string[] = []
       for (const comment of data.comments) {
         if (comment.stale || comment.file !== name) continue
@@ -2476,18 +2489,18 @@ function DiffView() {
 
   // Scroll a file's header to the top of the viewport. CodeView's scrollTo
   // marks the target settled on the first frame, before the newly rendered
-  // target file has been measured; when the measurement changes the layout,
-  // its scroll anchoring keeps the *previous* top file in place and the jump
-  // is silently undone (a tree click or n/p that "does nothing"). Re-check
-  // for a few frames and re-issue while the header isn't where it should be.
-  // Bounded, so a clamped target (the last file can't reach the top) just
-  // gives up quietly.
-  //
-  // Only the most recent target's loop may re-issue. Held-down n/p starts a
-  // new loop every repeat, and scrollTo only queues a render for the next
-  // frame, so an older loop would read the newer target's position as drift
-  // and scroll back to its own file; the newer loop then undoes that, and the
-  // two alternate until the older one runs out of frames. The ref holds the
+  // target file has been measured; when the measurement changes the layout, its
+  // scroll anchoring keeps the *previous* top file in place and the jump is
+  // silently undone (a tree click or n/p that "does nothing"). Re-check for a
+  // few frames and re-issue while the header isn't where it should be. Bounded,
+  // so a clamped target (the last file can't reach the top) just gives up
+  // quietly.
+
+  // Only the most recent target's loop may re-issue. Held-down n/p starts a new
+  // loop every repeat, and scrollTo only queues a render for the next frame, so
+  // an older loop would read the newer target's position as drift and scroll
+  // back to its own file; the newer loop then undoes that, and the two
+  // alternate until the older one runs out of frames. The ref holds the
   // in-flight target and clears when its loop ends.
   const anchorTargetRef = useRef<string | null>(null)
   const scrollItemToStart = useCallback(
@@ -2543,10 +2556,10 @@ function DiffView() {
     })
   }, [items, markProgrammaticScroll])
 
-  // The cursor is drawn as each item's editor active line rather than as a
-  // line selection, because the library pins the gutter "+" to a selection and
-  // stops moving it on hover. Mounted instances are tracked from onPostRender,
-  // which also re-applies the cursor when an element is (re)mounted or pooled.
+  // The cursor is drawn as each item's editor active line rather than as a line
+  // selection, because the library pins the gutter "+" to a selection and stops
+  // moving it on hover. Mounted instances are tracked from onPostRender, which
+  // also re-applies the cursor when an element is (re)mounted or pooled.
   const instancesRef = useRef(new Map<string, ActiveLineTarget>())
   useEffect(() => {
     for (const [file, instance] of instancesRef.current) {
@@ -2565,9 +2578,10 @@ function DiffView() {
       const isCollapsed = collapsed[name] ?? false
       // Show the expand control for any text diff (files with hunks); binary /
       // pure-rename diffs have no lines to expand. When the diff range can't
-      // serve full contents at all, leave it visible but disabled with a tooltip
-      // explaining why, rather than letting it silently vanish. A collapsed file
-      // isn't disabled: expanding it also opens it (see onToggleExpand).
+      // serve full contents at all, leave it visible but disabled with a
+      // tooltip explaining why, rather than letting it silently vanish. A
+      // collapsed file isn't disabled: expanding it also opens it (see
+      // onToggleExpand).
       const showExpand = item.fileDiff.hunks.length > 0
       const expandDisabledReason = null
       return (
@@ -2616,8 +2630,8 @@ function DiffView() {
     ],
   )
 
-  // The open comment box, for the annotation under its last line or, on
-  // part of a line, inside the line (see inlineBox).
+  // The open comment box, for the annotation under its last line or, on part of
+  // a line, inside the line (see inlineBox).
   const renderComposer = useCallback(() => {
     if (!composing) return null
     const { file, first, line, text: selected } = composing
@@ -2696,9 +2710,9 @@ function DiffView() {
   gutterClickRef.current = (range, item) => {
     const side = range.side ?? 'additions'
     if (!canComment(side)) return
-    // A drag from one side to the other has no single numbering, so it
-    // covers only the line it ended on. Otherwise the box opens under the
-    // last line, as on GitHub.
+    // A drag from one side to the other has no single numbering, so it covers
+    // only the line it ended on. Otherwise the box opens under the last line,
+    // as on GitHub.
     const crossSide = range.endSide != null && range.endSide !== side
     const first = crossSide ? range.end : Math.min(range.start, range.end)
     const line = crossSide ? range.end : Math.max(range.start, range.end)
@@ -2714,8 +2728,8 @@ function DiffView() {
       (h) => hostFiles.current.get(h) === file,
     )
 
-  // Selecting text in the diff opens the comment box on it, unless the open
-  // box has a draft. A click in the code closes an empty box.
+  // Selecting text in the diff opens the comment box on it, unless the open box
+  // has a draft. A click in the code closes an empty box.
   const selectionUp = (e: MouseEvent) => {
     if (e.button !== 0) return
     const path = e.composedPath()
@@ -2762,9 +2776,9 @@ function DiffView() {
     if (composingRef.current?.text?.columns && !inlineBox.assignedSlot)
       markQuoteRef.current()
   }
-  // A triple-click selects a paragraph, which the box the double-click
-  // opened inside the line splits in two. With nothing written in it yet,
-  // the box goes before the browser picks the paragraph.
+  // A triple-click selects a paragraph, which the box the double-click opened
+  // inside the line splits in two. With nothing written in it yet, the box goes
+  // before the browser picks the paragraph.
   const selectionDownRef = useRef<(e: MouseEvent) => void>(() => {})
   selectionDownRef.current = (e) => {
     if (e.detail < 3 || !composingRef.current?.text?.columns || draftRef.current.trim())
@@ -2787,9 +2801,9 @@ function DiffView() {
   }, [])
 
   // A box on part of a line shows inside the line, after the screen row the
-  // text ends on: it's slotted into the item host, into a slot put in the
-  // line (openLineAt). The host and line change as items rerender, so this
-  // one element moves between them.
+  // text ends on: it's slotted into the item host, into a slot put in the line
+  // (openLineAt). The host and line change as items rerender, so this one
+  // element moves between them.
   const [inlineBox] = useState(() => {
     const div = document.createElement('div')
     div.slot = INLINE_SLOT
@@ -2830,29 +2844,30 @@ function DiffView() {
       preferredHighlighter: HIGHLIGHTER,
       diffStyle,
       // The library lays out collapsed files (and unmeasured estimates) from
-      // these metrics rather than the DOM. Its diffHeaderHeight default (44)
-      // is for its own header; ours renders at 40px (.file-header: 28px
-      // controls + 2*5px padding + 2*1px borders). With the wrong value,
-      // computed scroll height overshoots actual content by 4px per collapsed
-      // file, and the sticky container's bottom-clamp turns that into a
-      // visible downward shift of all content whenever the diff fits the
-      // viewport (e.g. everything collapsed) — content then "jumps" on any
-      // fits/overflows transition. paddingBottom 0 matches DIFF_CSS, which
-      // drops the gap below the last line.
+      // these metrics rather than the DOM. Its diffHeaderHeight default (44) is
+      // for its own header; ours renders at 40px (.file-header: 28px controls +
+      // 2*5px padding + 2*1px borders). With the wrong value, computed scroll
+      // height overshoots actual content by 4px per collapsed file, and the
+      // sticky container's bottom-clamp turns that into a visible downward
+      // shift of all content whenever the diff fits the viewport (e.g.
+      // everything collapsed) — content then "jumps" on any fits/overflows
+      // transition. paddingBottom 0 matches DIFF_CSS, which drops the gap below
+      // the last line.
       itemMetrics: { diffHeaderHeight: 40, paddingBottom: 0 },
       diffIndicators: 'classic',
       hunkSeparators: 'line-info-basic',
       overflow: 'wrap',
-      // NOTE: do not set disableFileHeader. The custom header (renderCustomHeader)
-      // is portaled into a <slot name="custom-header-slot"> that the library only
-      // emits inside its header region — and disableFileHeader removes that region
-      // entirely, so the slot never exists and the portal has nowhere to land.
+      // NOTE: do not set disableFileHeader. The custom header
+      // (renderCustomHeader) is portaled into a <slot
+      // name="custom-header-slot"> that the library only emits inside its
+      // header region — and disableFileHeader removes that region entirely, so
+      // the slot never exists and the portal has nowhere to land.
       stickyHeaders: true,
       // paddingTop 0 (default 8): the first file header sits at the scroll
       // edge, where the sticky header pins anyway, so the file tree sidebar's
-      // top border lines up with it whether or not the diff is scrolled.
-      // gap 12 (default 8) separates file cards; 8 read as too tight.
-      // paddingBottom is the library default.
+      // top border lines up with it whether or not the diff is scrolled. gap 12
+      // (default 8) separates file cards; 8 read as too tight. paddingBottom is
+      // the library default.
       layout: { paddingTop: 0, paddingBottom: 8, gap: 12 },
       // We bind Cmd/Ctrl+F globally on window so it works before the diff is
       // focused and from the file tree or a comment box.
@@ -2914,8 +2929,8 @@ function DiffView() {
 
   // Keyboard shortcuts. File navigation (n/p) and the focused-file actions
   // (e/v) operate on the focused file (header highlight); the j/k line cursor
-  // moves through it and on into the next expanded file, and c comments on
-  // the cursor line.
+  // moves through it and on into the next expanded file, and c comments on the
+  // cursor line.
   useEffect(() => {
     // Index of the focused file (0 before any focus exists, matching the
     // effectiveFocused fallback).
@@ -2953,8 +2968,8 @@ function DiffView() {
     }
 
     // The cursor stop after (or before) `line` in items[i], in document order.
-    // Past either end of a file, or out of one with no stops, it continues
-    // into the nearest file that has some.
+    // Past either end of a file, or out of one with no stops, it continues into
+    // the nearest file that has some.
     function step(start: number, line: number, down: boolean) {
       for (let i = start; i >= 0 && i < items.length; i += down ? 1 : -1) {
         const lines = cursorLines(items[i]!.id)
@@ -2973,7 +2988,8 @@ function DiffView() {
       const ri = renderedInstance(file)
       if (!lines.length || inst == null || itemTop == null || ri == null) return null
       const viewTop = scrollTopRef.current + headerHeight() - itemTop
-      // Lines are in layout order: binary search for the first one below viewTop.
+      // Lines are in layout order: binary search for the first one below
+      // viewTop.
       let lo = 0
       let hi = lines.length - 1
       let ans = -1
@@ -2992,8 +3008,8 @@ function DiffView() {
     }
 
     function handler(e: KeyboardEvent) {
-      // Cmd/Ctrl+K: focus the file search, opening the sidebar if it's
-      // hidden. Checked before the input guard so it works from a comment box.
+      // Cmd/Ctrl+K: focus the file search, opening the sidebar if it's hidden.
+      // Checked before the input guard so it works from a comment box.
       if (e.key === 'k' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
         e.preventDefault()
         if (!focusTreeSearch()) {
@@ -3294,8 +3310,8 @@ function DiffView() {
     )
   if (prMetaError && !prMeta)
     return <pre style={{ color: 'red', padding: 20 }}>{String(prMetaError)}</pre>
-  // No pair chosen yet: the chooser owns the page until the server reports
-  // both branches, and only then does the diff load.
+  // No pair chosen yet: the chooser owns the page until the server reports both
+  // branches, and only then does the diff load.
   if (prMeta && !branchesSelected)
     return decision ? (
       <DecisionOverlay decision={decision} />
@@ -3321,6 +3337,11 @@ function DiffView() {
   const { fileHashes } = data
   const staleComments = data.comments.filter((c) => c.stale)
 
+  // Copy the saved comments to the clipboard as Markdown. This stays inside the
+  // page: nothing is sent to the server and the review keeps running, so the
+  // worst outcome is a clipboard that will not take the text. Browsers only
+  // hand a page a clipboard they trust (HTTPS, or localhost like this one), so
+  // a missing clipboard is reported as a failed copy, not hidden.
   const header = prMeta ? (
     <PrHeader
       meta={prMeta}
@@ -3381,7 +3402,10 @@ function DiffView() {
             onToggleTheme={toggleTheme}
             onShowHelp={() => setShowHelp(true)}
             onUnviewAll={() => {
-              const entries = Object.entries(viewed).map(([file, hash]) => ({ file, hash }))
+              const entries = Object.entries(viewed).map(([file, hash]) => ({
+                file,
+                hash,
+              }))
               if (entries.length === 0) return
               // Mirror single-file unview, which also opens the file.
               setCollapsed((prev) => {
@@ -3412,10 +3436,11 @@ function DiffView() {
           onPointerDownCapture={(e) => {
             if (e.button !== 0 || !(e.target instanceof Element)) return
             const diff = e.target.closest<HTMLElement>('.codeview-root')
-            // Work around @pierre/trees reclaiming focus when search blurs.
-            // A native click can trigger the search-close render before focusout
-            // releases the tree's focus ownership. Calling focus() here completes
-            // the transfer synchronously, before that render can reclaim focus.
+            // Work around @pierre/trees reclaiming focus when search blurs. A
+            // native click can trigger the search-close render before focusout
+            // releases the tree's focus ownership. Calling focus() here
+            // completes the transfer synchronously, before that render can
+            // reclaim focus.
             if (diff && !diff.contains(document.activeElement)) {
               diff.focus({ preventScroll: true })
             }
@@ -3454,16 +3479,19 @@ function DiffView() {
 // Shiki highlights on a worker pool. On the main thread it froze the page for
 // about 700 ms loading a 10k-line file, because TextMate tokenization has to
 // walk a file from the top. Highlights runs on the main thread: it's fast
-// enough that a worker round trip costs more than the highlighting, and a
-// pool delayed the first colored screen by 20-30 ms with no less blocking.
-// The pool's highlighter is initialized separately from the CodeView options,
-// so it needs the same theme pair and highlighter — miss the theme and the
-// workers hand back tokens in the library's default theme.
+// enough that a worker round trip costs more than the highlighting, and a pool
+// delayed the first colored screen by 20-30 ms with no less blocking. The
+// pool's highlighter is initialized separately from the CodeView options, so it
+// needs the same theme pair and highlighter — miss the theme and the workers
+// hand back tokens in the library's default theme.
 const poolOptions = {
   workerFactory: () => new DiffsHighlightWorker(),
   poolSize: 2,
 }
-const highlighterOptions = { theme: DIFF_THEME, preferredHighlighter: HIGHLIGHTER }
+const highlighterOptions = {
+  theme: DIFF_THEME,
+  preferredHighlighter: HIGHLIGHTER,
+}
 
 export function App() {
   const app = (

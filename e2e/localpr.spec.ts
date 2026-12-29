@@ -109,6 +109,8 @@ function stopApp(app: App) {
   if (app.proc.exitCode === null) app.proc.kill('SIGTERM')
 }
 
+  // The shortcuts need the diff on screen: `j` places the cursor, `c` opens the
+  // form on it.
 function resultOf(app: App) {
   const lines = app.stdout().trim().split('\n')
   return JSON.parse(lines[lines.length - 1]!) as {
@@ -177,6 +179,7 @@ test('choose branches at startup', async ({ page }) => {
   const repo = await makeRepo()
   const app = await startApp(repo, [])
   try {
+    await page.setViewportSize({ width: 1471, height: 783 })
     await page.goto(app.url)
     await expect(
       page.getByRole('heading', { name: 'Choose branches to review' }),
@@ -272,6 +275,8 @@ test('review uncommitted changes with the flag', async ({ page }) => {
   }
 })
 
+      // The comment is still copyable here, and the toast has nowhere but the
+      // empty page to show on.
 test('merge conflict leaves the repo clean', async ({ page }) => {
   const repo = await makeConflictRepo()
   const app = await startApp(repo)

@@ -3,10 +3,10 @@
  * License, v. 2.0. See the LICENSE file at the repository root.
  */
 
-// Text selections in the diff, for comments on part of a line.
-// Each diff item renders in its own shadow root as rows of
-// `[data-line]` elements, one per line, holding the line's text. A row's
-// `data-line` is its number in its own side's numbering.
+// Text selections in the diff, for comments on part of a line. Each diff item
+// renders in its own shadow root as rows of `[data-line]` elements, one per
+// line, holding the line's text. A row's `data-line` is its number in its own
+// side's numbering.
 
 type Side = 'additions' | 'deletions'
 
@@ -68,7 +68,8 @@ function pointIn(root: ShadowRoot, node: Node, offset: number): [Node, number] |
 export function selectionAnchor(hosts: Element[]): TextAnchor | null {
   const selection = window.getSelection()
   const shadowRoots = hosts.flatMap((h) => (h.shadowRoot ? [h.shadowRoot] : []))
-  // Not selection.isCollapsed: Chrome says true for a selection in a shadow root
+  // Not selection.isCollapsed: Chrome says true for a selection in a shadow
+  // root
   if (!selection?.getComposedRanges) return null
   const [r] = selection.getComposedRanges({ shadowRoots })
   if (!r || r.collapsed) return null
@@ -83,8 +84,8 @@ export function selectionAnchor(hosts: Element[]): TextAnchor | null {
   const endPoint = pointIn(root, r.endContainer, r.endOffset)
   const end = endPoint && document.createRange()
   end?.setStart(...endPoint!)
-  // In split mode, an end in the other side's column stays on the start row,
-  // as a gutter drag across sides does
+  // In split mode, an end in the other side's column stays on the start row, as
+  // a gutter drag across sides does
   const endIn = endPoint && elementOf(endPoint[0])?.closest('[data-code]')
   const crossColumn = endIn && endIn !== start.closest('[data-code]')
   const before = (row: Element) => !crossColumn && (!end || end.comparePoint(row, 0) < 0)
