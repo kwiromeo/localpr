@@ -1,9 +1,6 @@
 /*
  * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, you can obtain one at https://mozilla.org/MPL/2.0/.
- *
- * Copyright Oxide Computer Company
+ * License, v. 2.0. See the LICENSE file at the repository root.
  */
 
 // Text selections in the diff, for comments on part of a line.

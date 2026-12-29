@@ -81,6 +81,6 @@ Install the Playwright browser once with `npx playwright install chromium` befor
 
 localpr is licensed under the [Mozilla Public License 2.0](LICENSE).
 
-It includes code adapted from [Oxide Computer Company's skepsis](https://github.com/oxidecomputer/skepsis).
+It includes code adapted from [Oxide Computer Company's skepsis](https://github.com/oxidecomputer/skepsis). Source files carry the MPL notice without a copyright holder line; attribution for the adapted code is recorded here rather than in individual files.
 
 The previous skepsis README is preserved in [docs/archive/README.md](docs/archive/README.md).
