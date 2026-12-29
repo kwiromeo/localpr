@@ -26,21 +26,32 @@ go build -o bin/localpr ./cmd/localpr
 
 ## Review branches
 
-Run in a Git worktree with both branches available locally:
+Run in a Git worktree; the branches you review must exist locally.
+
+```sh
+localpr
+```
+
+The page then asks for the pair: it lists the repository's local branches, and you pick the head branch and the base branch to compare. Flags are optional. Given both, the page opens on the diff directly:
 
 ```sh
 localpr --base main --head feature
 ```
 
-localpr prints a review URL and opens it in your browser. The page shows the changes, supports inline comments and viewed-file marks, and offers merge, squash, and rebase strategies. The base and head must be different local branches. Merging requires a clean worktree.
+Given one, that side is preselected and the page asks for the other. The pair must be two different local branches.
 
-| Flag     | Default       | Description                                                      |
-| -------- | ------------- | ---------------------------------------------------------------- |
-| `--base` | required      | Base branch                                                      |
-| `--head` | required      | Head branch                                                      |
-| `--repo` | `.`           | Repository to review                                             |
-| `--addr` | `127.0.0.1:0` | Loopback listen address; port `0` selects a free port            |
-| `--open` | `true`        | Open the review page in a browser; use `--open=false` to disable |
+To review work in progress, run `localpr --uncommitted`. The page shows the current branch against the working tree: staged and unstaged changes to tracked files, with untracked files left out. The header reads `<branch> → working tree`, and merging is unavailable. Starting without flags offers the same entry as an "Uncommitted changes" button in the chooser. `--uncommitted` cannot be combined with `--base` or `--head`.
+
+localpr prints a review URL and opens it in your browser. The page shows the changes, supports inline comments and viewed-file marks, and offers merge, squash, and rebase strategies. Merging requires a clean worktree.
+
+| Flag            | Default        | Description                                                      |
+| --------------- | -------------- | ---------------------------------------------------------------- |
+| `--base`        | pick in page   | Base branch; omit with `--uncommitted`                           |
+| `--head`        | current branch | Head branch, preselected by `--base`; omit with `--uncommitted`  |
+| `--uncommitted` | `false`        | Review the working tree against HEAD instead of a branch pair    |
+| `--repo`        | `.`            | Repository to review                                             |
+| `--addr`        | `127.0.0.1:0`  | Loopback listen address; port `0` selects a free port            |
+| `--open`        | `true`         | Open the review page in a browser; use `--open=false` to disable |
 
 For example, to review a different checkout without opening a browser:
 

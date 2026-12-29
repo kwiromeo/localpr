@@ -42,6 +42,17 @@ func runDiff(ctx context.Context, root, base, head string) (string, error) {
 	return stdout, nil
 }
 
+// runWorktreeDiff produces the patch for the working tree against HEAD:
+// staged and unstaged changes to tracked files.
+func runWorktreeDiff(ctx context.Context, root string) (string, error) {
+	args := append(append([]string{}, diffArgs...), "HEAD")
+	stdout, stderr, err := runGit(ctx, root, args...)
+	if err != nil {
+		return "", &gitError{msg: "git diff failed: " + strings.TrimSpace(stderr)}
+	}
+	return stdout, nil
+}
+
 type gitError struct{ msg string }
 
 func (e *gitError) Error() string { return e.msg }

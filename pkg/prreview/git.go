@@ -47,6 +47,15 @@ func branchExists(ctx context.Context, root, name string) bool {
 	return err == nil
 }
 
+// currentBranch names the checked-out branch; empty on a detached HEAD.
+func currentBranch(ctx context.Context, root string) string {
+	stdout, _, err := runGit(ctx, root, "branch", "--show-current")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(stdout)
+}
+
 func branchSHA(ctx context.Context, root, name string) (string, error) {
 	stdout, stderr, err := runGit(ctx, root, "rev-parse", "--verify", name+"^{commit}")
 	if err != nil {
@@ -120,6 +129,14 @@ func shortstat(ctx context.Context, root, base, head string) string {
 	return strings.TrimSpace(stdout)
 }
 
+func worktreeShortstat(ctx context.Context, root string) string {
+	stdout, _, err := runGit(ctx, root, "diff", "--shortstat", "HEAD")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(stdout)
+}
+
 // defaultCommitMessage is the oldest commit's subject, or a merge-shaped
 // message when the branches share no commits.
 func defaultCommitMessage(ctx context.Context, root, base, head string) string {
@@ -141,6 +158,30 @@ func gitFileAt(ctx context.Context, root, rev, path string) (string, bool) {
 		return "", false
 	}
 	return stdout, true
+}
+
+// worktreeFile reads path from the working tree; ok is false when the file
+// does not exist there (deleted, or never tracked).
+func worktreeFile(root, path string) (string, bool) {
+	p := filepath.Join(root, path)
+	// A symlink reads as its target text, matching the blob view (`git show`):
+	// reading through it would report a file outside the diff entirely.
+	fi, err := os.Lstat(p)
+	if err != nil {
+		return "", false
+	}
+	if fi.Mode()&os.ModeSymlink != 0 {
+		target, err := os.Readlink(p)
+		if err != nil {
+			return "", false
+		}
+		return target, true
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return "", false
+	}
+	return string(data), true
 }
 
 func statusPorcelain(ctx context.Context, root string) (string, error) {

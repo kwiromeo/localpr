@@ -42,6 +42,13 @@ func (s *server) handleMerge(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "review_finished", "this review is already decided")
 		return
 	}
+	if sess.worktree {
+		writeError(w, http.StatusConflict, "worktree_review", "an uncommitted review cannot be merged")
+		return
+	}
+	if !requireBranches(w, sess) {
+		return
+	}
 	strategy, message, ok := s.validateMerge(w, sess, req)
 	if !ok {
 		return

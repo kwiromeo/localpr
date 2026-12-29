@@ -30,8 +30,9 @@ const (
 // ReviewOptions configures a review run.
 type ReviewOptions struct {
 	RepoPath    string
-	BaseBranch  string
-	HeadBranch  string
+	BaseBranch  string // optional; empty starts the page with the chooser
+	HeadBranch  string // optional; empty preselects the current branch in the page
+	Uncommitted bool   // review the working tree against HEAD instead of a branch pair
 	Addr        string // default "127.0.0.1:0"; host must be loopback
 	OpenBrowser bool
 	OnReady     func(url string)

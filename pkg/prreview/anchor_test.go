@@ -48,7 +48,7 @@ func TestAnchorReanchor(t *testing.T) {
 	}
 	sess.headSHA = nextHead
 	file, line, endLine, stale := reanchor(
-		ctx, repo, sess, comment, []string{"a.ts"}, newAnchorCache(ctx, repo))
+		ctx, repo, sess, comment, []string{"a.ts"}, newAnchorCache(ctx, repo, sess))
 	if stale || file != "a.ts" || line != 3 || endLine != 3 {
 		t.Fatalf(
 			"reanchor after insert = (%q, %d, %d, %v), want (a.ts, 3, 3, false)",
@@ -64,7 +64,7 @@ func TestAnchorReanchor(t *testing.T) {
 	}
 	sess.headSHA = lastHead
 	_, line, endLine, stale = reanchor(
-		ctx, repo, sess, comment, []string{"a.ts"}, newAnchorCache(ctx, repo))
+		ctx, repo, sess, comment, []string{"a.ts"}, newAnchorCache(ctx, repo, sess))
 	if !stale {
 		t.Fatal("reanchor after delete = fresh, want stale")
 	}

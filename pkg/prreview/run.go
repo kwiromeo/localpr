@@ -24,7 +24,10 @@ import (
 )
 
 // Run serves the review page until the reviewer merges, requests changes,
-// closes the review, or ctx is canceled.
+// closes the review, or ctx is canceled. An empty BaseBranch or HeadBranch
+// makes the page ask for the pair before it shows a diff. With Uncommitted
+// set, the review compares the working tree against HEAD instead of two
+// branches.
 func Run(ctx context.Context, opts ReviewOptions) (ReviewResult, error) {
 	if err := normalizeOptions(&opts); err != nil {
 		return ReviewResult{}, err
@@ -64,10 +67,10 @@ func normalizeOptions(opts *ReviewOptions) error {
 		return fmt.Errorf(
 			"localpr: address host must be loopback (localhost, 127.0.0.1, or ::1)")
 	}
-	if opts.BaseBranch == "" || opts.HeadBranch == "" {
-		return errors.New("localpr: --base and --head are required")
+	if opts.Uncommitted && (opts.BaseBranch != "" || opts.HeadBranch != "") {
+		return errors.New("localpr: --uncommitted cannot be combined with --base or --head")
 	}
-	if opts.BaseBranch == opts.HeadBranch {
+	if opts.BaseBranch != "" && opts.BaseBranch == opts.HeadBranch {
 		return errors.New("localpr: base and head must be different branches")
 	}
 	return nil
@@ -78,18 +81,29 @@ func reviewRevisions(ctx context.Context, opts ReviewOptions) (string, string, s
 	if err != nil {
 		return "", "", "", err
 	}
+	if opts.Uncommitted {
+		if _, err := headSHA(ctx, root); err != nil {
+			return "", "", "", errors.New("localpr: no commits to review")
+		}
+		return root, "", "", nil
+	}
 	for _, branch := range []string{opts.BaseBranch, opts.HeadBranch} {
-		if !branchExists(ctx, root, branch) {
+		if branch != "" && !branchExists(ctx, root, branch) {
 			return "", "", "", fmt.Errorf("localpr: no local branch %q", branch)
 		}
 	}
-	baseSHA, err := branchSHA(ctx, root, opts.BaseBranch)
-	if err != nil {
-		return "", "", "", err
+	baseSHA, headSHA := "", ""
+	if opts.BaseBranch != "" {
+		baseSHA, err = branchSHA(ctx, root, opts.BaseBranch)
+		if err != nil {
+			return "", "", "", err
+		}
 	}
-	headSHA, err := branchSHA(ctx, root, opts.HeadBranch)
-	if err != nil {
-		return "", "", "", err
+	if opts.HeadBranch != "" {
+		headSHA, err = branchSHA(ctx, root, opts.HeadBranch)
+		if err != nil {
+			return "", "", "", err
+		}
 	}
 	return root, baseSHA, headSHA, nil
 }
@@ -101,31 +115,59 @@ func newSession(
 	opts ReviewOptions,
 	baseSHA, headSHA string,
 ) (session, error) {
-	mb, err := mergeBase(ctx, root, opts.BaseBranch, opts.HeadBranch)
-	if err != nil {
-		return session{}, err
-	}
-	patch, err := runDiff(ctx, root, opts.BaseBranch, opts.HeadBranch)
-	if err != nil {
-		return session{}, err
-	}
 	id, err := newSessionID()
 	if err != nil {
 		return session{}, fmt.Errorf("localpr: cannot generate a session id: %w", err)
 	}
 	sess := session{
-		id:        id,
-		base:      opts.BaseBranch,
-		head:      opts.HeadBranch,
-		baseSHA:   baseSHA,
-		headSHA:   headSHA,
-		mergeBase: mb,
-		patchHash: patchHash(patch),
-		status:    "open",
+		id:      id,
+		base:    opts.BaseBranch,
+		head:    opts.HeadBranch,
+		baseSHA: baseSHA,
+		headSHA: headSHA,
+		status:  "open",
+	}
+	if opts.Uncommitted {
+		sess, err = worktreeSession(ctx, root, sess)
+		if err != nil {
+			return session{}, err
+		}
+	} else if opts.BaseBranch != "" && opts.HeadBranch != "" {
+		mb, err := mergeBase(ctx, root, opts.BaseBranch, opts.HeadBranch)
+		if err != nil {
+			return session{}, err
+		}
+		patch, err := runDiff(ctx, root, opts.BaseBranch, opts.HeadBranch)
+		if err != nil {
+			return session{}, err
+		}
+		sess.mergeBase, sess.patchHash = mb, patchHash(patch)
 	}
 	if err := insertSession(ctx, db, sess); err != nil {
 		return session{}, fmt.Errorf("localpr: cannot record the session: %w", err)
 	}
+	return sess, nil
+}
+
+// worktreeSession fills sess for reviewing the working tree against HEAD,
+// naming HEAD's branch on both sides. A detached HEAD is named "HEAD".
+func worktreeSession(ctx context.Context, root string, sess session) (session, error) {
+	sha, err := headSHA(ctx, root)
+	if err != nil {
+		return session{}, errors.New("localpr: no commits to review")
+	}
+	patch, err := runWorktreeDiff(ctx, root)
+	if err != nil {
+		return session{}, err
+	}
+	name := currentBranch(ctx, root)
+	if name == "" {
+		name = "HEAD"
+	}
+	sess.worktree = true
+	sess.base, sess.head = name, name
+	sess.baseSHA, sess.headSHA = sha, sha
+	sess.mergeBase, sess.patchHash = sha, patchHash(patch)
 	return sess, nil
 }
 

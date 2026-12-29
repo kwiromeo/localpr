@@ -8,17 +8,19 @@ package prreview
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 )
 
 // errStaleDiff means the client's line text no longer matches the file.
 var errStaleDiff = errors.New("stale diff")
 
-// anchorCache holds one request's parsed file lines, keyed by revision and
-// path. Comments are few, so there is no global cache.
+// anchorCache holds one request's parsed file lines, keyed by revision, path,
+// and side. Comments are few, so there is no global cache.
 type anchorCache struct {
 	ctx  context.Context
 	root string
+	sess session
 	m    map[string]fileLines
 }
 
@@ -27,16 +29,16 @@ type fileLines struct {
 	lines []string
 }
 
-func newAnchorCache(ctx context.Context, root string) *anchorCache {
-	return &anchorCache{ctx: ctx, root: root, m: map[string]fileLines{}}
+func newAnchorCache(ctx context.Context, root string, sess session) *anchorCache {
+	return &anchorCache{ctx: ctx, root: root, sess: sess, m: map[string]fileLines{}}
 }
 
-func (c *anchorCache) get(rev, path string) ([]string, bool) {
-	key := rev + "\x00" + path
+func (c *anchorCache) get(rev, path string, additions bool) ([]string, bool) {
+	key := rev + "\x00" + path + "\x00" + strconv.FormatBool(additions)
 	if entry, ok := c.m[key]; ok {
 		return entry.lines, entry.ok
 	}
-	content, exists := gitFileAt(c.ctx, c.root, rev, path)
+	content, exists := c.sess.contentAt(c.ctx, c.root, rev, path, additions)
 	if !exists {
 		c.m[key] = fileLines{ok: false}
 		return nil, false
@@ -82,7 +84,7 @@ func captureAnchor(
 	lineText, quote, body string,
 ) (storedComment, error) {
 	rev := targetRev(s, side)
-	content, ok := gitFileAt(ctx, root, rev, file)
+	content, ok := s.contentAt(ctx, root, rev, file, side == "additions")
 	if !ok {
 		return storedComment{}, errStaleDiff
 	}
@@ -170,7 +172,7 @@ func locateAnchorFile(
 	cache *anchorCache,
 ) (string, []string, bool) {
 	file := c.File
-	lines, ok := cache.get(rev, file)
+	lines, ok := cache.get(rev, file, c.Side == "additions")
 	if ok {
 		return file, lines, true
 	}
@@ -179,7 +181,7 @@ func locateAnchorFile(
 	}
 	var matches []string
 	for _, candidate := range diffFiles {
-		candidateLines, present := cache.get(rev, candidate)
+		candidateLines, present := cache.get(rev, candidate, true)
 		if !present {
 			continue
 		}
@@ -191,7 +193,7 @@ func locateAnchorFile(
 		return c.File, nil, false
 	}
 	file = matches[0]
-	lines, ok = cache.get(rev, file)
+	lines, ok = cache.get(rev, file, true)
 	return file, lines, ok
 }
 
@@ -299,7 +301,7 @@ func reanchorAll(
 	stored []storedComment,
 	diffFiles []string,
 ) []StoredComment {
-	cache := newAnchorCache(ctx, root)
+	cache := newAnchorCache(ctx, root, s)
 	out := make([]StoredComment, 0, len(stored))
 	for _, c := range stored {
 		file, line, endLine, stale := reanchor(ctx, root, s, c, diffFiles, cache)

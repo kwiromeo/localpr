@@ -28,6 +28,46 @@ const tokenHeader = "X-Localpr-Token"
 
 type session struct {
 	id, base, head, baseSHA, headSHA, mergeBase, patchHash, status string
+	worktree                                                       bool
+}
+
+func (sess session) branchesSelected() bool { return sess.base != "" && sess.head != "" }
+
+// patch is the patch this review shows: base...head, or HEAD against the
+// working tree.
+func (sess session) patch(ctx context.Context, root string) (string, error) {
+	if sess.worktree {
+		return runWorktreeDiff(ctx, root)
+	}
+	return runDiff(ctx, root, sess.base, sess.head)
+}
+
+// revset names the patch for the page: the empty-diff line and the page title.
+func (sess session) revset() string {
+	if sess.worktree {
+		return "git diff HEAD"
+	}
+	return "git diff " + sess.base + "..." + sess.head
+}
+
+// contentAt reads path at rev, except on the additions side of a worktree
+// review, which is the file as it sits in the working tree.
+func (sess session) contentAt(
+	ctx context.Context, root, rev, path string, additions bool,
+) (string, bool) {
+	if sess.worktree && additions {
+		return worktreeFile(root, path)
+	}
+	return gitFileAt(ctx, root, rev, path)
+}
+
+// requireBranches answers 409 no_branches when the run has no pair yet.
+func requireBranches(w http.ResponseWriter, sess session) bool {
+	if sess.branchesSelected() {
+		return true
+	}
+	writeError(w, http.StatusConflict, "no_branches", "select a base and head branch first")
+	return false
 }
 
 type server struct {
@@ -83,6 +123,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("DELETE /api/comments/{id}", s.handleDeleteComment)
 	mux.HandleFunc("GET /api/pr-meta", s.handlePrMeta)
 	mux.HandleFunc("POST /api/retarget", s.handleRetarget)
+	mux.HandleFunc("POST /api/worktree", s.handleWorktreeReview)
 	mux.HandleFunc("POST /api/send", s.handleSend)
 	mux.HandleFunc("POST /api/merge", s.handleMerge)
 	mux.HandleFunc("POST /api/close", s.handleClose)

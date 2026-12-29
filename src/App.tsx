@@ -68,6 +68,7 @@ import { mergeDuplicateFiles } from './diffFiles.ts'
 import { diffChanges, type FileChange } from './diffChanges.ts'
 import { lineText as diffLineText, relocateLine } from './lineAnchor.ts'
 import { closeLine, openLineAt, selectionAnchor, textRange } from './textSelection.ts'
+import { headerView, mergeRequest, type HeaderView } from './prHeader.ts'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -1308,6 +1309,161 @@ function topFileName(
   return name
 }
 
+/** The branch pair, as editable selects. */
+function BranchPickers({
+  head,
+  base,
+  branches,
+  disabled,
+  onRetarget,
+}: {
+  head: string
+  base: string
+  branches: string[]
+  disabled: boolean
+  onRetarget: (branches: { baseBranch: string; headBranch: string }) => void
+}) {
+  // The supplied side, the current branch, and every local branch.
+  const headOptions = branches.includes(head) ? branches : [head, ...branches]
+  const baseOptions = branches.includes(base) ? branches : [base, ...branches]
+  return (
+    <div className="pr-branches">
+      <select
+        className="pr-branch-select"
+        aria-label="Head branch"
+        value={head}
+        disabled={disabled}
+        onChange={(e) => onRetarget({ baseBranch: base, headBranch: e.target.value })}
+      >
+        {headOptions.map((b) => (
+          <option key={b} value={b}>
+            {b}
+          </option>
+        ))}
+      </select>
+      <span className="pr-branch-arrow">→</span>
+      <select
+        className="pr-branch-select"
+        aria-label="Base branch"
+        value={base}
+        disabled={disabled}
+        onChange={(e) => onRetarget({ baseBranch: e.target.value, headBranch: head })}
+      >
+        {baseOptions.map((b) => (
+          <option key={b} value={b}>
+            {b}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+/** The branch pair, as plain labels: a worktree review has nothing to pick. */
+function BranchLabels({ left, right }: { left: string; right: string }) {
+  return (
+    <div className="pr-branches">
+      <span className="pr-branch-name">{left}</span>
+      <span className="pr-branch-arrow">→</span>
+      <span className="pr-branch-name">{right}</span>
+    </div>
+  )
+}
+
+function CommitSummary({ meta, label }: { meta: PrMeta; label: string }) {
+  return (
+    <details className="pr-commits">
+      <summary>{label}</summary>
+      <ul className="pr-commit-list">
+        {meta.commits.map((c) => (
+          <li key={c.sha}>
+            <code>{c.sha.slice(0, 7)}</code>
+            <span className="pr-commit-subject">{c.subject}</span>
+            <span className="pr-meta">
+              {c.author}, {c.relativeDate}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+function MergeControls({
+  message,
+  deleteHead,
+  menuOpen,
+  defaultStrategy,
+  view,
+  onMessage,
+  onDeleteHead,
+  onToggleMenu,
+  onMerge,
+}: {
+  message: string
+  deleteHead: boolean
+  menuOpen: boolean
+  defaultStrategy: Strategy
+  view: HeaderView['merge']
+  onMessage: (message: string) => void
+  onDeleteHead: (deleteHead: boolean) => void
+  onToggleMenu: () => void
+  onMerge: (strategy: Strategy) => void
+}) {
+  return (
+    <>
+      <label className="merge-message">
+        <span>Merge commit message</span>
+        <textarea
+          rows={2}
+          value={message}
+          disabled={view.fieldsDisabled}
+          onChange={(e) => onMessage(e.target.value)}
+        />
+      </label>
+      <label className="delete-branch">
+        <input
+          type="checkbox"
+          checked={deleteHead}
+          disabled={view.fieldsDisabled}
+          onChange={(e) => onDeleteHead(e.target.checked)}
+        />
+        Delete branch after merging
+      </label>
+      <div className="merge-split">
+        <button
+          type="button"
+          className="btn btn-primary merge-main"
+          disabled={!view.enabled}
+          title={view.disabledReason ?? undefined}
+          onClick={() => onMerge(defaultStrategy)}
+        >
+          Merge pull request
+        </button>
+        <button
+          type="button"
+          className="merge-caret"
+          aria-label="Choose a merge strategy"
+          aria-expanded={menuOpen}
+          disabled={!view.enabled}
+          onClick={onToggleMenu}
+        >
+          ▾
+        </button>
+        {menuOpen && (
+          <div className="merge-menu">
+            {(['merge', 'squash', 'rebase'] as const).map((s) => (
+              <button key={s} type="button" onClick={() => onMerge(s)}>
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
 /** The PR header: branch retargeting, commits, and the review's actions. */
 function PrHeader({
   meta,
@@ -1354,129 +1510,57 @@ function PrHeader({
 
   const busy = retargeting || merging || sending || closing
   const decided = decision !== null
-  const branches = (current: string) =>
-    meta.branches.includes(current) ? meta.branches : [current, ...meta.branches]
+  const view = headerView(meta, {
+    busy,
+    merging,
+    sending,
+    closing,
+    decided,
+    commentCount,
+    draftPresent,
+  })
   const merge = (strategy: Strategy) => {
     setMenuOpen(false)
-    onMerge({
-      base: meta.baseBranch,
-      head: meta.headBranch,
-      strategy,
-      commitMessage: message,
-      deleteHead,
-    })
+    onMerge(mergeRequest(meta, message, deleteHead, strategy))
   }
-  const noCommits = meta.aheadCount === 0
 
   return (
     <header className="pr-header">
       <div className="pr-header-top">
-        <div className="pr-branches">
-          <select
-            className="pr-branch-select"
-            aria-label="Head branch"
-            value={meta.headBranch}
-            disabled={busy || decided}
-            onChange={(e) =>
-              onRetarget({ baseBranch: meta.baseBranch, headBranch: e.target.value })
-            }
-          >
-            {branches(meta.headBranch).map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
-          <span className="pr-branch-arrow">→</span>
-          <select
-            className="pr-branch-select"
-            aria-label="Base branch"
-            value={meta.baseBranch}
-            disabled={busy || decided}
-            onChange={(e) =>
-              onRetarget({ baseBranch: e.target.value, headBranch: meta.headBranch })
-            }
-          >
-            {branches(meta.baseBranch).map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
-        </div>
-        <details className="pr-commits">
-          <summary>
-            {meta.aheadCount} {meta.aheadCount === 1 ? 'commit' : 'commits'}
-          </summary>
-          <ul className="pr-commit-list">
-            {meta.commits.map((c) => (
-              <li key={c.sha}>
-                <code>{c.sha.slice(0, 7)}</code>
-                <span className="pr-commit-subject">{c.subject}</span>
-                <span className="pr-meta">
-                  {c.author}, {c.relativeDate}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </details>
+        {view.branch.switchable ? (
+          <BranchPickers
+            head={meta.headBranch}
+            base={meta.baseBranch}
+            branches={meta.branches}
+            disabled={view.branch.disabled}
+            onRetarget={onRetarget}
+          />
+        ) : (
+          <BranchLabels left={view.branch.left} right={view.branch.right} />
+        )}
+        {view.commits.visible && <CommitSummary meta={meta} label={view.commits.label} />}
         <span className="pr-meta">{meta.shortstat}</span>
       </div>
 
       <div className="pr-actions">
-        <label className="merge-message">
-          <span>Merge commit message</span>
-          <textarea
-            rows={2}
-            value={message}
-            disabled={merging || decided}
-            onChange={(e) => setMessage(e.target.value)}
+        {view.merge.visible && (
+          <MergeControls
+            message={message}
+            deleteHead={deleteHead}
+            menuOpen={menuOpen}
+            defaultStrategy={meta.lastStrategy}
+            view={view.merge}
+            onMessage={setMessage}
+            onDeleteHead={setDeleteHead}
+            onToggleMenu={() => setMenuOpen((open) => !open)}
+            onMerge={merge}
           />
-        </label>
-        <label className="delete-branch">
-          <input
-            type="checkbox"
-            checked={deleteHead}
-            disabled={merging || decided}
-            onChange={(e) => setDeleteHead(e.target.checked)}
-          />
-          Delete branch after merging
-        </label>
-        <div className="merge-split">
-          <button
-            type="button"
-            className="btn btn-primary merge-main"
-            disabled={noCommits || decided || merging}
-            title={noCommits ? 'No commits between base and head' : undefined}
-            onClick={() => merge(meta.lastStrategy)}
-          >
-            Merge pull request
-          </button>
-          <button
-            type="button"
-            className="merge-caret"
-            aria-label="Choose a merge strategy"
-            aria-expanded={menuOpen}
-            disabled={noCommits || decided || merging}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            ▾
-          </button>
-          {menuOpen && (
-            <div className="merge-menu">
-              {(['merge', 'squash', 'rebase'] as const).map((s) => (
-                <button key={s} type="button" onClick={() => merge(s)}>
-                  {s}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        )}
         <button
           type="button"
           className="btn btn-secondary request-changes"
-          disabled={commentCount === 0 || draftPresent || decided || sending}
-          title={draftPresent ? 'Add your comment first' : undefined}
+          disabled={!view.requestChanges.enabled}
+          title={view.requestChanges.disabledReason ?? undefined}
           onClick={onRequestChanges}
         >
           Request Changes ({commentCount})
@@ -1484,7 +1568,7 @@ function PrHeader({
         <button
           type="button"
           className="btn btn-ghost close-review"
-          disabled={decided || closing}
+          disabled={!view.close.enabled}
           onClick={() => setConfirmClose(true)}
         >
           Close
@@ -1542,6 +1626,117 @@ function DecisionOverlay({ decision }: { decision: Decision }) {
         {decision.status === 'closed' && <>Review closed</>}
       </div>
     </div>
+  )
+}
+
+/** Picks the review pair when the run started without one, or with only one. */
+function BranchChooser({
+  meta,
+  starting,
+  worktreeStarting,
+  closing,
+  error,
+  onStart,
+  onWorktree,
+  onClose,
+}: {
+  meta: PrMeta
+  starting: boolean
+  worktreeStarting: boolean
+  closing: boolean
+  error: string | null
+  onStart: (branches: { baseBranch: string; headBranch: string }) => void
+  onWorktree: () => void
+  onClose: () => void
+}) {
+  const [base, setBase] = useState(meta.baseBranch)
+  const [head, setHead] = useState(
+    meta.headBranch || (meta.currentBranch !== meta.baseBranch ? meta.currentBranch : ''),
+  )
+  // The supplied side, the current branch, and every local branch.
+  const options = [...new Set([...meta.branches, base, head].filter(Boolean))].toSorted()
+  // A side can only be one branch: the last change wins.
+  const chooseBase = (value: string) => {
+    setBase(value)
+    if (head === value) setHead('')
+  }
+  const chooseHead = (value: string) => {
+    setHead(value)
+    if (base === value) setBase('')
+  }
+
+  return (
+    <main className="branch-chooser">
+      <h1>Choose branches to review</h1>
+      <p>Pick the head branch and the base branch to compare.</p>
+      <div className="pr-branches">
+        <Button
+          variant="ghost"
+          disabled={starting || closing || worktreeStarting}
+          onClick={onWorktree}
+        >
+          Uncommitted changes
+        </Button>
+        <span className="pr-branches-divider" aria-hidden="true" />
+        <select
+          className="pr-branch-select"
+          aria-label="Head branch"
+          value={head}
+          disabled={starting}
+          onChange={(e) => chooseHead(e.target.value)}
+        >
+          <option value="" disabled>
+            Select head branch
+          </option>
+          {options.map((b) => (
+            <option key={b} value={b}>
+              {b}
+            </option>
+          ))}
+        </select>
+        <span className="pr-branch-arrow">→</span>
+        <select
+          className="pr-branch-select"
+          aria-label="Base branch"
+          value={base}
+          disabled={starting}
+          onChange={(e) => chooseBase(e.target.value)}
+        >
+          <option value="" disabled>
+            Select base branch
+          </option>
+          {options.map((b) => (
+            <option key={b} value={b}>
+              {b}
+            </option>
+          ))}
+        </select>
+      </div>
+      {meta.branches.length < 2 && (
+        <p>This repository needs at least two local branches.</p>
+      )}
+      {error && (
+        <p className="branch-chooser-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="branch-chooser-actions">
+        <Button
+          variant="primary"
+          disabled={!base || !head || base === head || starting || worktreeStarting}
+          onClick={() => onStart({ baseBranch: base, headBranch: head })}
+        >
+          Start review
+        </Button>
+        <Button
+          variant="ghost"
+          disabled={starting || closing || worktreeStarting}
+          onClick={onClose}
+        >
+          Close review
+        </Button>
+      </div>
+    </main>
   )
 }
 
@@ -1633,6 +1828,15 @@ function DiffView() {
   const draftRef = useRef('')
   const seededFromInitialLoad = useRef(false)
   const qc = useQueryClient()
+  // The PR's branches, commits, and last strategy, for the header. It also
+  // says whether a pair has been chosen yet: the diff is asked for only then.
+  const { data: prMeta, error: prMetaError } = useQuery({
+    queryKey: ['pr-meta'],
+    queryFn: () => apiFetch<PrMeta>('api/pr-meta'),
+    retry: false,
+    enabled: !decision,
+  })
+  const branchesSelected = !!prMeta && prMeta.baseBranch !== '' && prMeta.headBranch !== ''
   const { data, error, errorUpdatedAt, isLoading } = useQuery({
     queryKey: ['diff'],
     queryFn: async () => {
@@ -1651,7 +1855,8 @@ function DiffView() {
     // The server is local, so a failure is git failing, which a retry rarely
     // fixes. Retrying would only hold off the error for several seconds.
     retry: false,
-    enabled: !decision,
+    // An unselected run has no diff to fetch; the chooser asks for the pair.
+    enabled: !decision && branchesSelected,
   })
 
   // Ask whether the diff changed while the page is visible (React Query skips
@@ -1670,13 +1875,6 @@ function DiffView() {
     void qc.invalidateQueries({ queryKey: ['diff'] })
     void qc.invalidateQueries({ queryKey: ['pr-meta'] })
   }, [qc])
-  // The PR's branches, commits, and last strategy, for the header.
-  const { data: prMeta } = useQuery({
-    queryKey: ['pr-meta'],
-    queryFn: () => apiFetch<PrMeta>('api/pr-meta'),
-    retry: false,
-    enabled: !decision,
-  })
   // The newer diff, fetched on the side so the toast can say what changed
   // without replacing the one on screen.
   const { data: nextDiff } = useQuery({
@@ -1813,6 +2011,19 @@ function DiffView() {
       void qc.invalidateQueries({ queryKey: ['diff'] })
       void qc.invalidateQueries({ queryKey: ['diff-hash'] })
     },
+    // A rejected pair (deleted or equal branches) leaves the chooser up, so
+    // refresh the branch list it offers.
+    onError: () => void qc.invalidateQueries({ queryKey: ['pr-meta'] }),
+  })
+
+  const worktreeMutation = useMutation({
+    mutationFn: () => apiFetch('api/worktree', { method: 'POST' }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['pr-meta'] })
+      void qc.invalidateQueries({ queryKey: ['diff'] })
+      void qc.invalidateQueries({ queryKey: ['diff-hash'] })
+    },
+    onError: () => void qc.invalidateQueries({ queryKey: ['pr-meta'] }),
   })
 
   const requestChangesMutation = useMutation({
@@ -3073,7 +3284,7 @@ function DiffView() {
 
   // Error before loading: on a failed fetch react-query settles with `data`
   // undefined, so a loading-first guard would show "Loading..." forever.
-  if (isTokenError(error))
+  if (isTokenError(error) || isTokenError(prMetaError))
     return (
       <div className="error-panel" role="alert">
         <h1>No valid access token</h1>
@@ -3083,6 +3294,28 @@ function DiffView() {
           run.
         </p>
       </div>
+    )
+  if (prMetaError && !prMeta)
+    return <pre style={{ color: 'red', padding: 20 }}>{String(prMetaError)}</pre>
+  // No pair chosen yet: the chooser owns the page until the server reports
+  // both branches, and only then does the diff load.
+  if (prMeta && !branchesSelected)
+    return decision ? (
+      <DecisionOverlay decision={decision} />
+    ) : (
+      <BranchChooser
+        meta={prMeta}
+        starting={retargetMutation.isPending}
+        worktreeStarting={worktreeMutation.isPending}
+        closing={closeMutation.isPending}
+        error={
+          (retargetMutation.error instanceof Error && retargetMutation.error.message) ||
+          (worktreeMutation.error instanceof Error ? worktreeMutation.error.message : null)
+        }
+        onStart={retargetMutation.mutate}
+        onWorktree={() => worktreeMutation.mutate()}
+        onClose={() => closeMutation.mutate()}
+      />
     )
   if (error && !data)
     return <pre style={{ color: 'red', padding: 20 }}>{String(error)}</pre>

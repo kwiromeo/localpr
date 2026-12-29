@@ -53,8 +53,10 @@ func newRootCmd() *cobra.Command {
 
 	f := cmd.Flags()
 	f.StringVar(&opts.RepoPath, "repo", ".", "repository to review")
-	f.StringVar(&opts.BaseBranch, "base", "", "base branch (required)")
-	f.StringVar(&opts.HeadBranch, "head", "", "head branch (required)")
+	f.StringVar(&opts.BaseBranch, "base", "", "base branch; omit to choose in the page")
+	f.StringVar(&opts.HeadBranch, "head", "", "head branch; omit to choose in the page")
+	f.BoolVar(&opts.Uncommitted, "uncommitted", false,
+		"review the working tree's changes against HEAD")
 	f.StringVar(&opts.Addr, "addr", "127.0.0.1:0", "loopback address to listen on")
 	f.BoolVar(&opts.OpenBrowser, "open", true, "open the review page in a browser")
 

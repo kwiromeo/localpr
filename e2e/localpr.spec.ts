@@ -66,12 +66,13 @@ interface App {
   stdout: () => string
 }
 
-async function startApp(repo: string): Promise<App> {
-  const proc = spawn(
-    binary,
-    ['--repo', repo, '--base', 'main', '--head', 'feature', '--open=false'],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
-  )
+async function startApp(
+  repo: string,
+  branches: string[] = ['--base', 'main', '--head', 'feature'],
+): Promise<App> {
+  const proc = spawn(binary, ['--repo', repo, ...branches, '--open=false'], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
   let out = ''
   let err = ''
   proc.stdout!.on('data', (chunk) => {
@@ -170,6 +171,105 @@ test('merge the head branch', async ({ page }) => {
     expect(result.mergeSha).toBeTruthy()
     expect(git(repo, ['log', '-1', '--format=%s', 'main']).trim()).toBe('change two')
     expect(git(repo, ['branch', '--list', 'feature']).trim()).toBe('')
+  } finally {
+    stopApp(app)
+  }
+})
+
+test('choose branches at startup', async ({ page }) => {
+  const repo = await makeRepo()
+  const app = await startApp(repo, [])
+  try {
+    await page.goto(app.url)
+    await expect(
+      page.getByRole('heading', { name: 'Choose branches to review' }),
+    ).toBeVisible()
+    // The run ends on `main`, so the page preselects it as the head.
+    await expect(page.getByLabel('Head branch')).toHaveValue('main')
+
+    // A side holds one branch only: picking it as the base clears the head.
+    await page.getByLabel('Base branch').selectOption('main')
+    await expect(page.getByLabel('Head branch')).toHaveValue('')
+
+    await page.getByLabel('Head branch').selectOption('feature')
+    await page.getByRole('button', { name: 'Start review' }).click()
+
+    await expect(page.locator('.pr-header')).toContainText('feature')
+    await expect(page.locator('.pr-header')).toContainText('main')
+    await expect(page.locator('.pr-commits summary')).toHaveText('2 commits')
+  } finally {
+    stopApp(app)
+  }
+})
+
+test('close from the chooser', async ({ page }) => {
+  const repo = await makeRepo()
+  const app = await startApp(repo, [])
+  try {
+    await page.goto(app.url)
+    await page.getByRole('button', { name: 'Close review' }).click()
+    await expect(page.locator('.decision-overlay')).toContainText('Review closed')
+
+    expect(await app.exited).toBe(0)
+    expect(resultOf(app).status).toBe('closed')
+  } finally {
+    stopApp(app)
+  }
+})
+
+test('review uncommitted changes from the chooser', async ({ page }) => {
+  const repo = await makeRepo()
+  await writeFile(
+    join(repo, 'a.ts'),
+    'const one = 1\nconst two = 2\nconst three = 3\nconst five = 5\n',
+  )
+  const app = await startApp(repo, [])
+  try {
+    await page.goto(app.url)
+    await page.getByRole('button', { name: 'Uncommitted changes' }).click()
+
+    await expect(page.locator('.pr-header')).toContainText('main')
+    await expect(page.locator('.pr-header')).toContainText('working tree')
+    await expect(page.locator('.pr-commits')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Merge pull request' })).toHaveCount(0)
+    await expect(page.locator('.diff-container')).toContainText('five')
+
+    await page
+      .locator('.pr-header')
+      .getByRole('button', { name: 'Close', exact: true })
+      .click()
+    await page.getByRole('button', { name: 'Close review' }).click()
+    await expect(page.locator('.decision-overlay')).toContainText('Review closed')
+
+    expect(await app.exited).toBe(0)
+    expect(resultOf(app).status).toBe('closed')
+  } finally {
+    stopApp(app)
+  }
+})
+
+test('review uncommitted changes with the flag', async ({ page }) => {
+  const repo = await makeRepo()
+  await writeFile(
+    join(repo, 'a.ts'),
+    'const one = 1\nconst two = 2\nconst three = 3\nconst five = 5\n',
+  )
+  const app = await startApp(repo, ['--uncommitted'])
+  try {
+    await page.goto(app.url)
+    await expect(page.locator('.pr-header')).toContainText('main')
+    await expect(page.locator('.pr-header')).toContainText('working tree')
+    await expect(page.locator('.diff-container')).toContainText('five')
+
+    await page
+      .locator('.pr-header')
+      .getByRole('button', { name: 'Close', exact: true })
+      .click()
+    await page.getByRole('button', { name: 'Close review' }).click()
+    await expect(page.locator('.decision-overlay')).toContainText('Review closed')
+
+    expect(await app.exited).toBe(0)
+    expect(resultOf(app).status).toBe('closed')
   } finally {
     stopApp(app)
   }

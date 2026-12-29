@@ -39,9 +39,17 @@ type commentsResponse struct {
 	Comments []StoredComment `json:"comments"`
 }
 
+// Review modes the page reads to pick its header.
+const (
+	modeBranches = "branches"
+	modeWorktree = "worktree"
+)
+
 type prMetaResponse struct {
+	Mode                 string      `json:"mode"`
 	BaseBranch           string      `json:"baseBranch"`
 	HeadBranch           string      `json:"headBranch"`
+	CurrentBranch        string      `json:"currentBranch"`
 	Branches             []string    `json:"branches"`
 	Commits              []gitCommit `json:"commits"`
 	Shortstat            string      `json:"shortstat"`
@@ -92,7 +100,10 @@ func sortedPaths(patch string, fileHashes map[string]string) []string {
 
 func (s *server) handleDiff(w http.ResponseWriter, r *http.Request) {
 	sess := s.sessionCopy()
-	patch, err := runDiff(s.ctx, s.root, sess.base, sess.head)
+	if !requireBranches(w, sess) {
+		return
+	}
+	patch, err := sess.patch(s.ctx, s.root)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "git_failed", err.Error())
 		return
@@ -115,7 +126,7 @@ func (s *server) handleDiff(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, diffResponse{
 		Patch:      patch,
-		Revset:     "git diff " + sess.base + "..." + sess.head,
+		Revset:     sess.revset(),
 		Repo:       filepath.Base(s.root),
 		Cwd:        s.root,
 		FileHashes: fileHashes,
@@ -129,7 +140,10 @@ func (s *server) handleDiff(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleDiffHash(w http.ResponseWriter, r *http.Request) {
 	sess := s.sessionCopy()
-	patch, err := runDiff(s.ctx, s.root, sess.base, sess.head)
+	if !requireBranches(w, sess) {
+		return
+	}
+	patch, err := sess.patch(s.ctx, s.root)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "git_failed", err.Error())
 		return
@@ -144,12 +158,15 @@ type fileContentsResponse struct {
 
 func (s *server) handleFileContents(w http.ResponseWriter, r *http.Request) {
 	sess := s.sessionCopy()
+	if !requireBranches(w, sess) {
+		return
+	}
 	file := r.URL.Query().Get("path")
 	oldPath := r.URL.Query().Get("oldPath")
 	if oldPath == "" {
 		oldPath = file
 	}
-	patch, err := runDiff(s.ctx, s.root, sess.base, sess.head)
+	patch, err := sess.patch(s.ctx, s.root)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "git_failed", err.Error())
 		return
@@ -164,10 +181,10 @@ func (s *server) handleFileContents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := fileContentsResponse{}
-	if content, ok := gitFileAt(s.ctx, s.root, sess.mergeBase, oldPath); ok {
+	if content, ok := sess.contentAt(s.ctx, s.root, sess.mergeBase, oldPath, false); ok {
 		resp.OldContents = &content
 	}
-	if content, ok := gitFileAt(s.ctx, s.root, sess.headSHA, file); ok {
+	if content, ok := sess.contentAt(s.ctx, s.root, sess.headSHA, file, true); ok {
 		resp.NewContents = &content
 	}
 	writeJSON(w, http.StatusOK, resp)
@@ -175,12 +192,15 @@ func (s *server) handleFileContents(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleListComments(w http.ResponseWriter, r *http.Request) {
 	sess := s.sessionCopy()
+	if !requireBranches(w, sess) {
+		return
+	}
 	stored, err := listComments(r.Context(), s.db, sess.id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db_failed", err.Error())
 		return
 	}
-	patch, err := runDiff(s.ctx, s.root, sess.base, sess.head)
+	patch, err := sess.patch(s.ctx, s.root)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "git_failed", err.Error())
 		return
@@ -205,11 +225,14 @@ func (s *server) handleCreateComment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "review_finished", "this review is already decided")
 		return
 	}
+	if !requireBranches(w, sess) {
+		return
+	}
 	if msg := invalidCommentReason(req); msg != "" {
 		writeError(w, http.StatusBadRequest, "invalid_request", msg)
 		return
 	}
-	patch, err := runDiff(s.ctx, s.root, sess.base, sess.head)
+	patch, err := sess.patch(s.ctx, s.root)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "git_failed", err.Error())
 		return
@@ -283,17 +306,34 @@ func (s *server) handleDeleteComment(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handlePrMeta(w http.ResponseWriter, r *http.Request) {
 	sess := s.sessionCopy()
-	commits := logCommits(s.ctx, s.root, sess.base, sess.head)
-	if commits == nil {
-		commits = []gitCommit{}
+	commits := []gitCommit{}
+	stats, message := "", ""
+	mode := modeBranches
+	switch {
+	case sess.worktree:
+		mode = modeWorktree
+		stats = worktreeShortstat(s.ctx, s.root)
+	case sess.branchesSelected():
+		commits = logCommits(s.ctx, s.root, sess.base, sess.head)
+		if commits == nil {
+			commits = []gitCommit{}
+		}
+		stats = shortstat(s.ctx, s.root, sess.base, sess.head)
+		message = defaultCommitMessage(s.ctx, s.root, sess.base, sess.head)
+	}
+	branches := listBranches(s.ctx, s.root)
+	if branches == nil {
+		branches = []string{}
 	}
 	writeJSON(w, http.StatusOK, prMetaResponse{
+		Mode:                 mode,
 		BaseBranch:           sess.base,
 		HeadBranch:           sess.head,
-		Branches:             listBranches(s.ctx, s.root),
+		CurrentBranch:        currentBranch(s.ctx, s.root),
+		Branches:             branches,
 		Commits:              commits,
-		Shortstat:            shortstat(s.ctx, s.root, sess.base, sess.head),
-		DefaultCommitMessage: defaultCommitMessage(s.ctx, s.root, sess.base, sess.head),
+		Shortstat:            stats,
+		DefaultCommitMessage: message,
 		LastStrategy:         lastStrategy(r.Context(), s.db),
 		AheadCount:           len(commits),
 	})
@@ -315,6 +355,10 @@ func (s *server) handleRetarget(w http.ResponseWriter, r *http.Request) {
 	sess := s.sessionCopy()
 	if sess.status != "open" {
 		writeError(w, http.StatusConflict, "review_finished", "this review is already decided")
+		return
+	}
+	if sess.worktree {
+		writeError(w, http.StatusConflict, "worktree_review", "this review covers uncommitted changes")
 		return
 	}
 	base, head, code, msg := s.retargetBranches(sess, req)
@@ -346,6 +390,37 @@ func (s *server) handleRetarget(w http.ResponseWriter, r *http.Request) {
 	next.base, next.head = base, head
 	next.baseSHA, next.headSHA = baseSHA, headSHA
 	next.mergeBase, next.patchHash = mb, patchHash(patch)
+	if err := persistRetarget(r.Context(), s.db, next); err != nil {
+		writeError(w, http.StatusInternalServerError, "db_failed", err.Error())
+		return
+	}
+	s.mu.Lock()
+	s.sess = next
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, okResponse{Ok: true})
+}
+
+// handleWorktreeReview switches this run to reviewing the working tree
+// against HEAD. It is the chooser's uncommitted entry.
+func (s *server) handleWorktreeReview(w http.ResponseWriter, r *http.Request) {
+	if s.isResolved() {
+		writeError(w, http.StatusConflict, "review_finished", "this review is already decided")
+		return
+	}
+	lock := mergeLockFor(s.root)
+	lock.Lock()
+	defer lock.Unlock()
+
+	sess := s.sessionCopy()
+	if sess.status != "open" {
+		writeError(w, http.StatusConflict, "review_finished", "this review is already decided")
+		return
+	}
+	next, err := worktreeSession(s.ctx, s.root, sess)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "git_failed", err.Error())
+		return
+	}
 	if err := persistRetarget(r.Context(), s.db, next); err != nil {
 		writeError(w, http.StatusInternalServerError, "db_failed", err.Error())
 		return
@@ -394,7 +469,10 @@ func (s *server) handleSend(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "review_finished", "this review is already decided")
 		return
 	}
-	patch, err := runDiff(s.ctx, s.root, sess.base, sess.head)
+	if !requireBranches(w, sess) {
+		return
+	}
+	patch, err := sess.patch(s.ctx, s.root)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "git_failed", err.Error())
 		return

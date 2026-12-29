@@ -1287,6 +1287,59 @@ body,
   font-size: 14px;
 }
 
+/* Branch chooser: the page before a pair exists */
+.branch-chooser {
+  max-width: 560px;
+  margin: 22vh auto 0;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-family: var(--font-sans);
+}
+
+.branch-chooser h1 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--fg-bright);
+}
+
+.branch-chooser p {
+  margin: 0;
+  color: var(--fg-dim);
+  font-size: 13px;
+}
+
+.branch-chooser .pr-branches {
+  gap: 8px;
+}
+
+.branch-chooser .pr-branch-select {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.branch-chooser-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.branch-chooser-error {
+  color: var(--red);
+}
+
+.pr-branches-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--border);
+}
+
+.pr-branch-name {
+  color: var(--fg-bright);
+  font-family: var(--font-mono);
+}
+
 /* A failure that stops the page from loading, e.g. a missing token */
 .error-panel {
   max-width: 560px;
