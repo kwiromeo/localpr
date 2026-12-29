@@ -1602,8 +1602,21 @@ body,
   background: var(--bg-control-hover);
 }
 
+.close-confirm-actions {
+  margin-top: 16px;
+}
+
+/* Red tint for the close action: it ends the review without a merge */
 .close-review {
   margin-left: auto;
+  background: color-mix(in oklab, var(--red) 10%, transparent);
+  border-color: color-mix(in oklab, var(--red) 40%, transparent);
+  color: var(--red);
+}
+
+.close-review:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--red) 18%, transparent);
+  color: var(--red);
 }
 
 .conflict-banner {

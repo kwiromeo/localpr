@@ -1608,7 +1608,7 @@ function PrHeader({
         <Modal onClose={() => setConfirmClose(false)}>
           <h3>Close this review?</h3>
           <p>The review ends without merging or returning the comments.</p>
-          <div className="comment-form-buttons">
+          <div className="comment-form-buttons close-confirm-actions">
             <Button variant="ghost" onClick={() => setConfirmClose(false)}>
               Cancel
             </Button>
