@@ -12,6 +12,7 @@ header:
 
   paths:
     - '**/*.{ts,tsx,css,html,js,sh}'
+    - '**/*.go'
 
   paths-ignore:
     - 'dist'

@@ -67,23 +67,6 @@ When a review is merged, changes are requested, or the review is closed, localpr
 
 Review sessions and comments are stored in `.localpr/reviews.db` in the repository. localpr adds `.localpr/` to the repository's Git exclude file. Comment anchors are based on content and are re-resolved when comments are read.
 
-## Embed in Go
-
-The `pkg/prreview` package provides `Run(ctx, opts)`, which serves a review until a decision or context cancellation:
-
-```go
-result, err := prreview.Run(ctx, prreview.ReviewOptions{
-    RepoPath:    ".",
-    BaseBranch:  "main",
-    HeadBranch:  "feature",
-    Addr:        "127.0.0.1:0",
-    OpenBrowser: true,
-    OnReady:     func(url string) { fmt.Println(url) },
-})
-```
-
-Import `localpr/pkg/prreview` and handle `result` and `err` in the calling application.
-
 ## Development
 
 ```sh

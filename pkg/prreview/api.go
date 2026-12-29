@@ -237,18 +237,8 @@ func (s *server) handleCreateComment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "git_failed", err.Error())
 		return
 	}
-	if !diffPaths(patch, extractFileHashes(patch))[req.File] {
-		writeError(w, http.StatusBadRequest, "not_in_diff", "not a file in this diff: "+req.File)
-		return
-	}
-	stored, err := captureAnchor(s.ctx, s.root, sess, req.File, req.Side,
-		req.StartLine, req.EndLine, req.LineText, req.Quote, req.Body)
-	if err == errStaleDiff {
-		writeError(w, http.StatusConflict, "stale_diff", "the diff changed; reload before commenting")
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "git_failed", err.Error())
+	stored, ok := s.newCommentAnchor(w, sess, req, patch)
+	if !ok {
 		return
 	}
 	id, err := insertComment(r.Context(), s.db, sess.id, stored)
@@ -267,6 +257,29 @@ func (s *server) handleCreateComment(w http.ResponseWriter, r *http.Request) {
 		Stale:     false,
 		CreatedAt: nowStamp(),
 	})
+}
+
+// newCommentAnchor checks that a new comment lands on a file in this diff and
+// captures its anchor. On failure it writes the error response and reports
+// false.
+func (s *server) newCommentAnchor(
+	w http.ResponseWriter, sess session, req commentRequest, patch string,
+) (storedComment, bool) {
+	if !diffPaths(patch, extractFileHashes(patch))[req.File] {
+		writeError(w, http.StatusBadRequest, "not_in_diff", "not a file in this diff: "+req.File)
+		return storedComment{}, false
+	}
+	stored, err := captureAnchor(s.ctx, s.root, sess, req.File, req.Side,
+		req.StartLine, req.EndLine, req.LineText, req.Quote, req.Body)
+	if err == errStaleDiff {
+		writeError(w, http.StatusConflict, "stale_diff", "the diff changed; reload before commenting")
+		return storedComment{}, false
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "git_failed", err.Error())
+		return storedComment{}, false
+	}
+	return stored, true
 }
 
 func invalidCommentReason(req commentRequest) string {
@@ -366,30 +379,14 @@ func (s *server) handleRetarget(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, code, msg)
 		return
 	}
-	baseSHA, err := branchSHA(s.ctx, s.root, base)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_branch", err.Error())
-		return
-	}
-	headSHA, err := branchSHA(s.ctx, s.root, head)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_branch", err.Error())
-		return
-	}
-	mb, err := mergeBase(s.ctx, s.root, base, head)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "git_failed", err.Error())
-		return
-	}
-	patch, err := runDiff(s.ctx, s.root, base, head)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "git_failed", err.Error())
+	state, ok := s.retargetState(w, base, head)
+	if !ok {
 		return
 	}
 	next := sess
 	next.base, next.head = base, head
-	next.baseSHA, next.headSHA = baseSHA, headSHA
-	next.mergeBase, next.patchHash = mb, patchHash(patch)
+	next.baseSHA, next.headSHA = state.baseSHA, state.headSHA
+	next.mergeBase, next.patchHash = state.mergeBase, patchHash(state.patch)
 	if err := persistRetarget(r.Context(), s.db, next); err != nil {
 		writeError(w, http.StatusInternalServerError, "db_failed", err.Error())
 		return
@@ -449,6 +446,44 @@ func (s *server) retargetBranches(
 		return "", "", "same_branch", "base and head must differ"
 	}
 	return base, head, "", ""
+}
+
+// retargetSnapshot is the diff state a retarget switches the review to.
+type retargetSnapshot struct {
+	baseSHA, headSHA, mergeBase, patch string
+}
+
+// retargetState resolves both branches and the diff between them. On failure it
+// writes the error response and reports false.
+func (s *server) retargetState(
+	w http.ResponseWriter, base, head string,
+) (retargetSnapshot, bool) {
+	baseSHA, err := branchSHA(s.ctx, s.root, base)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_branch", err.Error())
+		return retargetSnapshot{}, false
+	}
+	headSHA, err := branchSHA(s.ctx, s.root, head)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_branch", err.Error())
+		return retargetSnapshot{}, false
+	}
+	mb, err := mergeBase(s.ctx, s.root, base, head)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "git_failed", err.Error())
+		return retargetSnapshot{}, false
+	}
+	patch, err := runDiff(s.ctx, s.root, base, head)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "git_failed", err.Error())
+		return retargetSnapshot{}, false
+	}
+	return retargetSnapshot{
+		baseSHA:   baseSHA,
+		headSHA:   headSHA,
+		mergeBase: mb,
+		patch:     patch,
+	}, true
 }
 
 func persistRetarget(ctx context.Context, db *sql.DB, next session) error {

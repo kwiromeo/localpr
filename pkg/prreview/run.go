@@ -87,25 +87,37 @@ func reviewRevisions(ctx context.Context, opts ReviewOptions) (string, string, s
 		}
 		return root, "", "", nil
 	}
+	baseSHA, headSHA, err := branchSHAs(ctx, root, opts)
+	if err != nil {
+		return "", "", "", err
+	}
+	return root, baseSHA, headSHA, nil
+}
+
+// branchSHAs resolves the requested branches to commit ids. An empty branch
+// option stays empty, so the chooser can fill it in later.
+func branchSHAs(ctx context.Context, root string, opts ReviewOptions) (string, string, error) {
 	for _, branch := range []string{opts.BaseBranch, opts.HeadBranch} {
 		if branch != "" && !branchExists(ctx, root, branch) {
-			return "", "", "", fmt.Errorf("localpr: no local branch %q", branch)
+			return "", "", fmt.Errorf("localpr: no local branch %q", branch)
 		}
 	}
 	baseSHA, headSHA := "", ""
 	if opts.BaseBranch != "" {
-		baseSHA, err = branchSHA(ctx, root, opts.BaseBranch)
+		sha, err := branchSHA(ctx, root, opts.BaseBranch)
 		if err != nil {
-			return "", "", "", err
+			return "", "", err
 		}
+		baseSHA = sha
 	}
 	if opts.HeadBranch != "" {
-		headSHA, err = branchSHA(ctx, root, opts.HeadBranch)
+		sha, err := branchSHA(ctx, root, opts.HeadBranch)
 		if err != nil {
-			return "", "", "", err
+			return "", "", err
 		}
+		headSHA = sha
 	}
-	return root, baseSHA, headSHA, nil
+	return baseSHA, headSHA, nil
 }
 
 func newSession(

@@ -32,7 +32,7 @@ tasks:
     desc: Build and run the Playwright tests
     deps: [build]
     cmds:
-      - npx playwright test
+      - npx playwright test {{.CLI_ARGS}}
 
   lint:
     desc: Lint Go and JavaScript/TypeScript code

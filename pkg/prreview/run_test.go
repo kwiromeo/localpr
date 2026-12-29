@@ -265,7 +265,8 @@ func TestPartialBranchLaunch(t *testing.T) {
 		t.Fatalf("diff = %d %q, want 409 no_branches", status, failed.Error)
 	}
 
-	if status, body = callAPI(t, http.MethodPost, base, token, "/api/close", ""); status != http.StatusOK {
+	status, body = callAPI(t, http.MethodPost, base, token, "/api/close", "")
+	if status != http.StatusOK {
 		t.Fatalf("close = %d: %s", status, body)
 	}
 	select {
@@ -396,7 +397,8 @@ func TestReviewUncommitted(t *testing.T) {
 		t.Fatalf("retarget = %d %q, want 409 worktree_review", status, failed.Error)
 	}
 
-	if status, body = callAPI(t, http.MethodPost, base, token, "/api/close", ""); status != http.StatusOK {
+	status, body = callAPI(t, http.MethodPost, base, token, "/api/close", "")
+	if status != http.StatusOK {
 		t.Fatalf("close = %d: %s", status, body)
 	}
 	select {
@@ -429,7 +431,8 @@ func TestWorktreeFromChooser(t *testing.T) {
 		t.Fatalf("chooser meta = %+v, want branches mode with no pair", meta)
 	}
 
-	if status, body = callAPI(t, http.MethodPost, base, token, "/api/worktree", ""); status != http.StatusOK {
+	status, body = callAPI(t, http.MethodPost, base, token, "/api/worktree", "")
+	if status != http.StatusOK {
 		t.Fatalf("worktree = %d: %s", status, body)
 	}
 
@@ -456,7 +459,8 @@ func TestWorktreeFromChooser(t *testing.T) {
 		t.Fatalf("patch has no working-tree line: %q", diff.Patch)
 	}
 
-	if status, body = callAPI(t, http.MethodPost, base, token, "/api/close", ""); status != http.StatusOK {
+	status, body = callAPI(t, http.MethodPost, base, token, "/api/close", "")
+	if status != http.StatusOK {
 		t.Fatalf("close = %d: %s", status, body)
 	}
 	select {
