@@ -1418,6 +1418,12 @@ body,
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  /* The branch line is the header's title: button-sized and bold, closed off by
+     a rule that separates it from the actions below. */
+  font-size: 14px;
+  font-weight: 600;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
 }
 
 .pr-branches {
@@ -1451,7 +1457,6 @@ body,
 .pr-commits summary {
   cursor: pointer;
   color: var(--fg-dim);
-  font-weight: 500;
   white-space: nowrap;
 }
 
