@@ -70,8 +70,10 @@ export interface PrCommit {
 }
 
 export interface PrMeta {
+  mode: 'branches' | 'worktree'
   baseBranch: string
   headBranch: string
+  currentBranch: string
   branches: string[]
   commits: PrCommit[]
   shortstat: string

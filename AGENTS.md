@@ -14,7 +14,8 @@ the review is closed.
   contracts), `git.go`/`diff.go` (git and patch parsing), `store.go` (SQLite),
   `anchor.go` (content-hash line anchors), `merge.go` (merge/squash/rebase).
 - `internal/web/` — `//go:embed all:dist`; `dist` is Vite's build output.
-- `src/`, `shared/`, `index.html` — the React SPA.
+- `src/`, `index.html` — the React SPA; `src/shared/` holds the wire types and
+  pure helpers it imports.
 - `e2e/` — Playwright tests that run `bin/localpr` against temp repos.
 
 ## Build and test

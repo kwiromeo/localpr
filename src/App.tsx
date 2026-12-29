@@ -45,7 +45,7 @@ import type {
   LineAnnotation,
   SelectedLineRange,
 } from '@pierre/diffs'
-import { THEME_MODES, TOKEN_HEADER } from '../shared/types.ts'
+import { THEME_MODES, TOKEN_HEADER } from './shared/types.ts'
 import type {
   CommentRequest,
   DiffHashResponse,
@@ -62,8 +62,8 @@ import type {
   ThemeMode,
   ThemeResponse,
   ViewedMap,
-} from '../shared/types.ts'
-import { shortQuote } from '../shared/text.ts'
+} from './shared/types.ts'
+import { shortQuote } from './shared/text.ts'
 import { mergeDuplicateFiles } from './diffFiles.ts'
 import { diffChanges, type FileChange } from './diffChanges.ts'
 import { lineText as diffLineText, relocateLine } from './lineAnchor.ts'

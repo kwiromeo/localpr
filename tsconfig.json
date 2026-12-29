@@ -23,6 +23,6 @@
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
   },
-  "include": ["src", "shared", "vite.config.ts", "e2e"],
+  "include": ["src", "vite.config.ts", "e2e"],
   "exclude": ["dist", "node_modules", "internal/web/dist"]
 }

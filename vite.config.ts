@@ -19,7 +19,7 @@ export default defineConfig({
     pool: 'forks',
     silent: 'passed-only',
     // Playwright owns e2e/.
-    include: ['src/**/*.test.ts', 'shared/**/*.test.ts'],
+    include: ['src/**/*.test.ts'],
   },
   // Relative asset URLs, so the built page works at any path that ends in `/`.
   base: './',
