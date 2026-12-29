@@ -12,7 +12,7 @@ import { mergeDuplicateFiles } from './diffFiles.ts'
 
 // Git shows a file to symlink change as a delete block plus an add block
 // for the same path. That exact shape crashed CodeView with a duplicate
-// id error for CLAUDE.md.
+// id error for AGENTS.md.
 const FILE_TO_SYMLINK = `diff --git a/real.txt b/real.txt
 deleted file mode 100644
 index ce01362..0000000
