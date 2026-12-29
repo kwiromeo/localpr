@@ -66,37 +66,38 @@ func unquote(s string) string {
 	raw := s[1 : len(s)-1]
 	buf := make([]byte, 0, len(raw))
 	for i := 0; i < len(raw); i++ {
-		c := raw[i]
-		if c != '\\' {
-			buf = append(buf, c)
+		if raw[i] != '\\' {
+			buf = append(buf, raw[i])
 			continue
 		}
-		if i+1 >= len(raw) {
-			buf = append(buf, c)
-			continue
-		}
-		next := raw[i+1]
-		if next >= '0' && next <= '7' && i+3 < len(raw) {
-			if v, err := strconv.ParseUint(raw[i+1:i+4], 8, 8); err == nil {
-				buf = append(buf, byte(v))
-				i += 3
-				continue
-			}
-		}
-		if rep, ok := pathEscapes[next]; ok {
-			buf = append(buf, rep)
-		} else {
-			buf = append(buf, next)
-		}
-		i++
+		b, skip := unescapeAt(raw, i)
+		buf = append(buf, b)
+		i += skip
 	}
 	return string(buf)
+}
+
+func unescapeAt(raw string, i int) (byte, int) {
+	if i+1 >= len(raw) {
+		return '\\', 0
+	}
+	next := raw[i+1]
+	if next >= '0' && next <= '7' && i+3 < len(raw) {
+		if v, err := strconv.ParseUint(raw[i+1:i+4], 8, 8); err == nil {
+			return byte(v), 3
+		}
+	}
+	if rep, ok := pathEscapes[next]; ok {
+		return rep, 1
+	}
+	return next, 1
 }
 
 const quotedPattern = `"(?:[^"\\]|\\.)*"`
 
 var (
-	sidesRe  = regexp.MustCompile(`^(` + quotedPattern + `|.+?) (` + quotedPattern + `|[abciow12]/.*)$`)
+	sidesRe = regexp.MustCompile(
+		`^(` + quotedPattern + `|.+?) (` + quotedPattern + `|[abciow12]/.*)$`)
 	prefixRe = regexp.MustCompile(`^[abciow12]/`)
 	indexRe  = regexp.MustCompile(`^index [0-9a-f]+\.\.([0-9a-f]+)`)
 	renameRe = regexp.MustCompile(`(?m)^rename from (.+)$`)
@@ -139,7 +140,7 @@ func extractFileHashes(patch string) map[string]string {
 		sum := sha1.Sum([]byte(strings.Join(block, "\n")))
 		hashes[current] = hex.EncodeToString(sum[:])[:12]
 	}
-	for _, line := range strings.Split(patch, "\n") {
+	for line := range strings.SplitSeq(patch, "\n") {
 		if strings.HasPrefix(line, "diff --git ") {
 			hashBlock()
 			_, to := diffGitPaths(line[len("diff --git "):])

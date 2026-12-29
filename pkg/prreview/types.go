@@ -11,8 +11,6 @@
 // closes the review.
 package prreview
 
-import "context"
-
 // Strategy is how a review's head branch is landed on its base branch.
 type Strategy string
 
@@ -70,11 +68,4 @@ type StoredComment struct {
 	Body      string `json:"body"`
 	Stale     bool   `json:"stale"`
 	CreatedAt string `json:"createdAt"`
-}
-
-// runContext is the subset of options Run needs after defaults are applied.
-type runContext struct {
-	options ReviewOptions
-	// ctx bounds git work: Run passes its caller's context.
-	ctx context.Context
 }

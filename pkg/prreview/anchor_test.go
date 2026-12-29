@@ -30,7 +30,9 @@ func TestAnchorReanchor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess := session{base: "main", head: "feature", baseSHA: mainSHA, headSHA: headSHA, mergeBase: mainSHA}
+	sess := session{
+		base: "main", head: "feature", baseSHA: mainSHA, headSHA: headSHA, mergeBase: mainSHA,
+	}
 
 	comment, err := captureAnchor(ctx, repo, sess, "a.ts", "additions", 2, 2, "b2", "b2", "rename b")
 	if err != nil {
@@ -48,9 +50,12 @@ func TestAnchorReanchor(t *testing.T) {
 		t.Fatal(err)
 	}
 	sess.headSHA = nextHead
-	file, line, endLine, stale := reanchor(ctx, repo, sess, comment, []string{"a.ts"}, newAnchorCache(ctx, repo))
+	file, line, endLine, stale := reanchor(
+		ctx, repo, sess, comment, []string{"a.ts"}, newAnchorCache(ctx, repo))
 	if stale || file != "a.ts" || line != 3 || endLine != 3 {
-		t.Fatalf("reanchor after insert = (%q, %d, %d, %v), want (a.ts, 3, 3, false)", file, line, endLine, stale)
+		t.Fatalf(
+			"reanchor after insert = (%q, %d, %d, %v), want (a.ts, 3, 3, false)",
+			file, line, endLine, stale)
 	}
 
 	// Deleting the commented line makes it stale.
@@ -61,7 +66,8 @@ func TestAnchorReanchor(t *testing.T) {
 		t.Fatal(err)
 	}
 	sess.headSHA = lastHead
-	_, line, endLine, stale = reanchor(ctx, repo, sess, comment, []string{"a.ts"}, newAnchorCache(ctx, repo))
+	_, line, endLine, stale = reanchor(
+		ctx, repo, sess, comment, []string{"a.ts"}, newAnchorCache(ctx, repo))
 	if !stale {
 		t.Fatal("reanchor after delete = fresh, want stale")
 	}
@@ -86,8 +92,12 @@ func TestCaptureAnchorRejectsStaleText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess := session{base: "main", head: "feature", baseSHA: mainSHA, headSHA: headSHA, mergeBase: mainSHA}
-	if _, err := captureAnchor(ctx, repo, sess, "a.ts", "additions", 2, 2, "b", "", "x"); err != errStaleDiff {
+	sess := session{
+		base: "main", head: "feature", baseSHA: mainSHA, headSHA: headSHA, mergeBase: mainSHA,
+	}
+	if _, err := captureAnchor(
+		ctx, repo, sess, "a.ts", "additions", 2, 2, "b", "", "x",
+	); err != errStaleDiff {
 		t.Fatalf("capture with old text = %v, want errStaleDiff", err)
 	}
 }

@@ -86,23 +86,24 @@ func openStore(ctx context.Context, root string) (*sql.DB, error) {
 		return nil, fmt.Errorf("localpr: cannot create %s: %w", dir, err)
 	}
 	dbPath := filepath.Join(dir, "reviews.db")
-	dsn := "file:" + dbPath + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+	dsn := "file:" + dbPath +
+		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("localpr: cannot open %s: %w", dbPath, err)
 	}
 	db.SetMaxOpenConns(1)
 	if err := db.PingContext(ctx); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("localpr: cannot open %s: %w", dbPath, err)
 	}
 	if _, err := db.ExecContext(ctx, schema); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("localpr: cannot create schema: %w", err)
 	}
 	cutoff := time.Now().UTC().Add(-30 * 24 * time.Hour).Format(time.RFC3339)
 	if _, err := db.ExecContext(ctx, `DELETE FROM sessions WHERE created_at < ?`, cutoff); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("localpr: cannot purge old sessions: %w", err)
 	}
 	return db, nil
@@ -122,7 +123,8 @@ func nowStamp() string {
 
 func insertSession(ctx context.Context, db *sql.DB, s session) error {
 	_, err := db.ExecContext(ctx, `
-		INSERT INTO sessions (id, base, head, base_sha, head_sha, merge_base, patch_hash, status, created_at)
+		INSERT INTO sessions (id, base, head, base_sha, head_sha, merge_base,
+			patch_hash, status, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
 		s.id, s.base, s.head, s.baseSHA, s.headSHA, s.mergeBase, s.patchHash, nowStamp())
 	return err
@@ -136,14 +138,23 @@ func updateSessionBranches(ctx context.Context, db *sql.DB, s session) error {
 	return err
 }
 
-func setSessionStatus(ctx context.Context, db *sql.DB, id, status, strategy, mergeSHA string) error {
+func setSessionStatus(
+	ctx context.Context,
+	db *sql.DB,
+	id, status, strategy, mergeSHA string,
+) error {
 	_, err := db.ExecContext(ctx, `
 		UPDATE sessions SET status = ?, strategy = ?, merge_sha = ? WHERE id = ?`,
 		status, strategy, mergeSHA, id)
 	return err
 }
 
-func insertComment(ctx context.Context, db *sql.DB, sessionID string, c storedComment) (int64, error) {
+func insertComment(
+	ctx context.Context,
+	db *sql.DB,
+	sessionID string,
+	c storedComment,
+) (int64, error) {
 	res, err := db.ExecContext(ctx, `
 		INSERT INTO comments (session_id, file, side, anchor_rev, anchor_start, anchor_end,
 		                      anchor_before, anchor_block, anchor_after, quote, body, created_at)
@@ -159,7 +170,11 @@ func insertComment(ctx context.Context, db *sql.DB, sessionID string, c storedCo
 // deleteComment removes one comment in this session. Returns false when the
 // id does not exist here.
 func deleteComment(ctx context.Context, db *sql.DB, sessionID string, id int64) (bool, error) {
-	res, err := db.ExecContext(ctx, `DELETE FROM comments WHERE session_id = ? AND id = ?`, sessionID, id)
+	res, err := db.ExecContext(
+		ctx,
+		`DELETE FROM comments WHERE session_id = ? AND id = ?`,
+		sessionID, id,
+	)
 	if err != nil {
 		return false, err
 	}
@@ -175,7 +190,7 @@ func listComments(ctx context.Context, db *sql.DB, sessionID string) ([]storedCo
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []storedComment
 	for rows.Next() {
 		var c storedComment
@@ -193,7 +208,7 @@ func loadViewed(ctx context.Context, db *sql.DB, sessionID string) (map[string]s
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	viewed := map[string]string{}
 	for rows.Next() {
 		var file, hash string
@@ -210,11 +225,19 @@ func markViewed(ctx context.Context, db *sql.DB, sessionID, file, hash string) e
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM viewed WHERE session_id = ? AND file = ?`, sessionID, file); err != nil {
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(
+		ctx,
+		`DELETE FROM viewed WHERE session_id = ? AND file = ?`,
+		sessionID, file,
+	); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO viewed (session_id, file, hash) VALUES (?, ?, ?)`, sessionID, file, hash); err != nil {
+	if _, err := tx.ExecContext(
+		ctx,
+		`INSERT INTO viewed (session_id, file, hash) VALUES (?, ?, ?)`,
+		sessionID, file, hash,
+	); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -239,10 +262,14 @@ func unmarkAllViewed(ctx context.Context, db *sql.DB, sessionID string, files []
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	for _, f := range files {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM viewed WHERE session_id = ? AND file = ? AND hash = ?`,
-			sessionID, f.File, f.Hash); err != nil {
+		_, err := tx.ExecContext(
+			ctx,
+			`DELETE FROM viewed WHERE session_id = ? AND file = ? AND hash = ?`,
+			sessionID, f.File, f.Hash,
+		)
+		if err != nil {
 			return err
 		}
 	}

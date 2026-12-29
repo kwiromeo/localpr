@@ -9,6 +9,8 @@
 package prreview
 
 import (
+	"context"
+	"database/sql"
 	"net/http"
 	"path/filepath"
 	"sort"
@@ -203,16 +205,8 @@ func (s *server) handleCreateComment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "review_finished", "this review is already decided")
 		return
 	}
-	if req.Side != "additions" && req.Side != "deletions" {
-		writeError(w, http.StatusBadRequest, "invalid_request", "side must be additions or deletions")
-		return
-	}
-	if req.StartLine < 1 || req.EndLine < req.StartLine {
-		writeError(w, http.StatusBadRequest, "invalid_request", "line range is invalid")
-		return
-	}
-	if strings.TrimSpace(req.Body) == "" {
-		writeError(w, http.StatusBadRequest, "invalid_request", "comment body is empty")
+	if msg := invalidCommentReason(req); msg != "" {
+		writeError(w, http.StatusBadRequest, "invalid_request", msg)
 		return
 	}
 	patch, err := runDiff(s.ctx, s.root, sess.base, sess.head)
@@ -250,6 +244,18 @@ func (s *server) handleCreateComment(w http.ResponseWriter, r *http.Request) {
 		Stale:     false,
 		CreatedAt: nowStamp(),
 	})
+}
+
+func invalidCommentReason(req commentRequest) string {
+	switch {
+	case req.Side != "additions" && req.Side != "deletions":
+		return "side must be additions or deletions"
+	case req.StartLine < 1 || req.EndLine < req.StartLine:
+		return "line range is invalid"
+	case strings.TrimSpace(req.Body) == "":
+		return "comment body is empty"
+	}
+	return ""
 }
 
 func (s *server) handleDeleteComment(w http.ResponseWriter, r *http.Request) {
@@ -311,19 +317,9 @@ func (s *server) handleRetarget(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "review_finished", "this review is already decided")
 		return
 	}
-	base, head := sess.base, sess.head
-	if req.BaseBranch != "" {
-		base = req.BaseBranch
-	}
-	if req.HeadBranch != "" {
-		head = req.HeadBranch
-	}
-	if !branchExists(s.ctx, s.root, base) || !branchExists(s.ctx, s.root, head) {
-		writeError(w, http.StatusBadRequest, "invalid_branch", "both branches must exist locally")
-		return
-	}
-	if base == head {
-		writeError(w, http.StatusBadRequest, "same_branch", "base and head must differ")
+	base, head, code, msg := s.retargetBranches(sess, req)
+	if code != "" {
+		writeError(w, http.StatusBadRequest, code, msg)
 		return
 	}
 	baseSHA, err := branchSHA(s.ctx, s.root, base)
@@ -350,11 +346,7 @@ func (s *server) handleRetarget(w http.ResponseWriter, r *http.Request) {
 	next.base, next.head = base, head
 	next.baseSHA, next.headSHA = baseSHA, headSHA
 	next.mergeBase, next.patchHash = mb, patchHash(patch)
-	if err := updateSessionBranches(r.Context(), s.db, next); err != nil {
-		writeError(w, http.StatusInternalServerError, "db_failed", err.Error())
-		return
-	}
-	if _, err := s.db.ExecContext(r.Context(), `DELETE FROM viewed WHERE session_id = ?`, next.id); err != nil {
+	if err := persistRetarget(r.Context(), s.db, next); err != nil {
 		writeError(w, http.StatusInternalServerError, "db_failed", err.Error())
 		return
 	}
@@ -362,6 +354,34 @@ func (s *server) handleRetarget(w http.ResponseWriter, r *http.Request) {
 	s.sess = next
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, okResponse{Ok: true})
+}
+
+func (s *server) retargetBranches(
+	sess session,
+	req retargetRequest,
+) (string, string, string, string) {
+	base, head := sess.base, sess.head
+	if req.BaseBranch != "" {
+		base = req.BaseBranch
+	}
+	if req.HeadBranch != "" {
+		head = req.HeadBranch
+	}
+	if !branchExists(s.ctx, s.root, base) || !branchExists(s.ctx, s.root, head) {
+		return "", "", "invalid_branch", "both branches must exist locally"
+	}
+	if base == head {
+		return "", "", "same_branch", "base and head must differ"
+	}
+	return base, head, "", ""
+}
+
+func persistRetarget(ctx context.Context, db *sql.DB, next session) error {
+	if err := updateSessionBranches(ctx, db, next); err != nil {
+		return err
+	}
+	_, err := db.ExecContext(ctx, `DELETE FROM viewed WHERE session_id = ?`, next.id)
+	return err
 }
 
 func (s *server) handleSend(w http.ResponseWriter, r *http.Request) {
@@ -390,7 +410,9 @@ func (s *server) handleSend(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "no_comments", "add a comment before requesting changes")
 		return
 	}
-	if err := setSessionStatus(r.Context(), s.db, sess.id, StatusChangesRequested, "", ""); err != nil {
+	if err := setSessionStatus(
+		r.Context(), s.db, sess.id, StatusChangesRequested, "", "",
+	); err != nil {
 		writeError(w, http.StatusInternalServerError, "db_failed", err.Error())
 		return
 	}

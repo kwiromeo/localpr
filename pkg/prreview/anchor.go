@@ -133,35 +133,72 @@ func reanchor(
 	cache *anchorCache,
 ) (file string, line, endLine int, stale bool) {
 	rev := targetRev(s, c.Side)
+	block := anchorBlock(c)
+	file, lines, ok := locateAnchorFile(rev, c, block, diffFiles, cache)
+	if !ok {
+		return c.File, c.AnchorStart, c.AnchorEnd, true
+	}
+
+	candidates := anchorCandidates(lines, block)
+	if len(candidates) == 0 {
+		return c.File, c.AnchorStart, c.AnchorEnd, true
+	}
+	if len(candidates) > 1 {
+		if filtered := filterAnchorCandidates(candidates, lines, block, c); len(filtered) > 0 {
+			candidates = filtered
+		}
+	}
+	best := nearestAnchor(candidates, c.AnchorStart)
+	start := best + 1
+	resolvedEnd := start + (c.AnchorEnd - c.AnchorStart)
+	if start < 1 || resolvedEnd > len(lines) {
+		return c.File, c.AnchorStart, c.AnchorEnd, true
+	}
+	return file, start, resolvedEnd, false
+}
+
+func anchorBlock(c storedComment) []string {
 	block := strings.Split(c.AnchorBlock, "\n")
 	if len(block) == 1 && block[0] == "" {
-		block = nil
+		return nil
 	}
+	return block
+}
 
-	file = c.File
+func locateAnchorFile(
+	rev string,
+	c storedComment,
+	block []string,
+	diffFiles []string,
+	cache *anchorCache,
+) (string, []string, bool) {
+	file := c.File
 	lines, ok := cache.get(rev, file)
-	if !ok {
-		if c.Side == "additions" && len(block) > 0 {
-			var matches []string
-			for _, candidate := range diffFiles {
-				candidateLines, present := cache.get(rev, candidate)
-				if !present {
-					continue
-				}
-				if len(consecutiveMatches(candidateLines, block)) == 1 {
-					matches = append(matches, candidate)
-				}
-			}
-			if len(matches) == 1 {
-				file = matches[0]
-				lines, ok = cache.get(rev, file)
-			}
+	if ok {
+		return file, lines, true
+	}
+	if c.Side != "additions" || len(block) == 0 {
+		return c.File, nil, false
+	}
+	var matches []string
+	for _, candidate := range diffFiles {
+		candidateLines, present := cache.get(rev, candidate)
+		if !present {
+			continue
 		}
-		if !ok {
-			return c.File, c.AnchorStart, c.AnchorEnd, true
+		if len(consecutiveMatches(candidateLines, block)) == 1 {
+			matches = append(matches, candidate)
 		}
 	}
+	if len(matches) != 1 {
+		return c.File, nil, false
+	}
+	file = matches[0]
+	lines, ok = cache.get(rev, file)
+	return file, lines, ok
+}
 
+func anchorCandidates(lines, block []string) []int {
 	candidates := consecutiveMatches(lines, block)
 	if len(candidates) == 0 && len(block) > 0 {
 		candidates = singleLineMatches(lines, block[0])
@@ -169,42 +206,43 @@ func reanchor(
 	if len(candidates) == 0 && len(block) > 0 {
 		candidates = trimmedMatches(lines, block[0])
 	}
-	if len(candidates) == 0 {
-		return c.File, c.AnchorStart, c.AnchorEnd, true
-	}
-	if len(candidates) > 1 {
-		filtered := make([]int, 0, len(candidates))
-		for _, idx := range candidates {
-			if c.AnchorBefore != "" {
-				if idx < 1 || lines[idx-1] != c.AnchorBefore {
-					continue
-				}
-			}
-			if c.AnchorAfter != "" {
-				afterIdx := idx + len(block)
-				if afterIdx >= len(lines) || lines[afterIdx] != c.AnchorAfter {
-					continue
-				}
-			}
+	return candidates
+}
+
+func filterAnchorCandidates(
+	candidates []int,
+	lines, block []string,
+	c storedComment,
+) []int {
+	filtered := make([]int, 0, len(candidates))
+	for _, idx := range candidates {
+		if anchorContextMatches(idx, lines, block, c) {
 			filtered = append(filtered, idx)
 		}
-		if len(filtered) > 0 {
-			candidates = filtered
-		}
 	}
+	return filtered
+}
+
+func anchorContextMatches(idx int, lines, block []string, c storedComment) bool {
+	if c.AnchorBefore != "" && (idx < 1 || lines[idx-1] != c.AnchorBefore) {
+		return false
+	}
+	if c.AnchorAfter == "" {
+		return true
+	}
+	afterIdx := idx + len(block)
+	return afterIdx < len(lines) && lines[afterIdx] == c.AnchorAfter
+}
+
+func nearestAnchor(candidates []int, want int) int {
 	best := candidates[0]
-	bestDistance := absInt(best + 1 - c.AnchorStart)
+	bestDistance := absInt(best + 1 - want)
 	for _, idx := range candidates[1:] {
-		if d := absInt(idx + 1 - c.AnchorStart); d < bestDistance {
+		if d := absInt(idx + 1 - want); d < bestDistance {
 			best, bestDistance = idx, d
 		}
 	}
-	start := best + 1
-	resolvedEnd := start + (c.AnchorEnd - c.AnchorStart)
-	if start < 1 || resolvedEnd > len(lines) {
-		return c.File, c.AnchorStart, c.AnchorEnd, true
-	}
-	return file, start, resolvedEnd, false
+	return best
 }
 
 // consecutiveMatches returns the 0-based starts where block occurs.

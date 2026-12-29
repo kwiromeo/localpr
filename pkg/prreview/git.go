@@ -58,7 +58,9 @@ func branchSHA(ctx context.Context, root, name string) (string, error) {
 func mergeBase(ctx context.Context, root, base, head string) (string, error) {
 	stdout, stderr, err := runGit(ctx, root, "merge-base", base, head)
 	if err != nil {
-		return "", fmt.Errorf("localpr: no merge base for %s and %s: %s", base, head, strings.TrimSpace(stderr))
+		return "", fmt.Errorf(
+			"localpr: no merge base for %s and %s: %s",
+			base, head, strings.TrimSpace(stderr))
 	}
 	return strings.TrimSpace(stdout), nil
 }
@@ -69,7 +71,7 @@ func listBranches(ctx context.Context, root string) []string {
 		return nil
 	}
 	var branches []string
-	for _, line := range strings.Split(stdout, "\n") {
+	for line := range strings.SplitSeq(stdout, "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" {
 			branches = append(branches, line)
@@ -92,7 +94,7 @@ func logCommits(ctx context.Context, root, base, head string) []gitCommit {
 		return nil
 	}
 	var commits []gitCommit
-	for _, line := range strings.Split(stdout, "\n") {
+	for line := range strings.SplitSeq(stdout, "\n") {
 		if line == "" {
 			continue
 		}
@@ -123,7 +125,7 @@ func shortstat(ctx context.Context, root, base, head string) string {
 func defaultCommitMessage(ctx context.Context, root, base, head string) string {
 	stdout, _, err := runGit(ctx, root, "log", "--reverse", "--format=%s", base+".."+head)
 	if err == nil {
-		for _, line := range strings.Split(stdout, "\n") {
+		for line := range strings.SplitSeq(stdout, "\n") {
 			if strings.TrimSpace(line) != "" {
 				return line
 			}
@@ -185,7 +187,7 @@ func unmergedPaths(ctx context.Context, root string) []string {
 		return nil
 	}
 	var files []string
-	for _, line := range strings.Split(stdout, "\n") {
+	for line := range strings.SplitSeq(stdout, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			files = append(files, line)
 		}

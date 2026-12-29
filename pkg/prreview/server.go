@@ -170,7 +170,7 @@ func (s *server) staticHandler() http.Handler {
 		}
 		if f, err := sub.Open(p); err == nil {
 			st, serr := f.Stat()
-			f.Close()
+			_ = f.Close()
 			if serr == nil && !st.IsDir() {
 				files.ServeHTTP(w, r)
 				return

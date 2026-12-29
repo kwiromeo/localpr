@@ -134,7 +134,8 @@ func TestMergeStrategies(t *testing.T) {
 			if result.Status != StatusMerged || result.Strategy != tc.strategy || result.MergeSHA == "" {
 				t.Fatalf("result = %+v", result)
 			}
-			if got := strings.TrimSpace(gitCmd(t, repo, "log", "-1", "--format=%s", "main")); got != tc.subject {
+			got := strings.TrimSpace(gitCmd(t, repo, "log", "-1", "--format=%s", "main"))
+			if got != tc.subject {
 				t.Errorf("log subject = %q, want %q", got, tc.subject)
 			}
 			if got := strings.TrimSpace(gitCmd(t, repo, "status", "--porcelain")); got != "" {
@@ -150,7 +151,8 @@ func TestMergeStrategies(t *testing.T) {
 func TestMergeKeepsHeadWhenAsked(t *testing.T) {
 	repo := mergeRepo(t)
 	s := newTestServer(t, repo, "main", "feature")
-	body := `{"base":"main","head":"feature","strategy":"merge","commitMessage":"land","deleteHead":false}`
+	body := `{"base":"main","head":"feature","strategy":"merge",` +
+		`"commitMessage":"land","deleteHead":false}`
 	rec := doAPI(t, s, http.MethodPost, "/api/merge", body, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("merge = %d: %s", rec.Code, rec.Body.String())
@@ -163,7 +165,8 @@ func TestMergeKeepsHeadWhenAsked(t *testing.T) {
 func TestMergeDirty(t *testing.T) {
 	repo := mergeRepo(t)
 	s := newTestServer(t, repo, "main", "feature")
-	body := `{"base":"main","head":"feature","strategy":"merge","commitMessage":"land","deleteHead":true}`
+	body := `{"base":"main","head":"feature","strategy":"merge",` +
+		`"commitMessage":"land","deleteHead":true}`
 
 	// A modified tracked file.
 	writeFile(t, repo, "a.txt", "one\ntwo\nthree\n")
@@ -199,7 +202,8 @@ func TestMergeConflict(t *testing.T) {
 	commitAll(t, repo, "main edit")
 
 	s := newTestServer(t, repo, "main", "feature")
-	body := `{"base":"main","head":"feature","strategy":"merge","commitMessage":"land","deleteHead":true}`
+	body := `{"base":"main","head":"feature","strategy":"merge",` +
+		`"commitMessage":"land","deleteHead":true}`
 	rec := doAPI(t, s, http.MethodPost, "/api/merge", body, nil)
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("merge = %d: %s", rec.Code, rec.Body.String())
@@ -237,7 +241,8 @@ func TestCommentsAPI(t *testing.T) {
 	}
 
 	// Foreign origin on a mutating call.
-	comment := `{"file":"a.txt","side":"additions","startLine":2,"endLine":2,"lineText":"two","quote":"two","body":"rename it"}`
+	comment := `{"file":"a.txt","side":"additions","startLine":2,"endLine":2,` +
+		`"lineText":"two","quote":"two","body":"rename it"}`
 	rec = doAPI(t, s, http.MethodPost, "/api/comments", comment, func(r *http.Request) {
 		r.Header.Set("Origin", "http://evil.example")
 	})
@@ -294,8 +299,10 @@ func TestRetarget(t *testing.T) {
 	commitAll(t, repo, "other edit")
 
 	s := newTestServer(t, repo, "main", "feature")
-	comment := `{"file":"a.ts","side":"additions","startLine":2,"endLine":2,"lineText":"B","body":"rename"}`
-	if rec := doAPI(t, s, http.MethodPost, "/api/comments", comment, nil); rec.Code != http.StatusCreated {
+	comment := `{"file":"a.ts","side":"additions","startLine":2,"endLine":2,` +
+		`"lineText":"B","body":"rename"}`
+	rec := doAPI(t, s, http.MethodPost, "/api/comments", comment, nil)
+	if rec.Code != http.StatusCreated {
 		t.Fatalf("create comment = %d: %s", rec.Code, rec.Body.String())
 	}
 	diff := decodeBody[diffResponse](t, doAPI(t, s, http.MethodGet, "/api/diff", "", nil))
@@ -305,7 +312,7 @@ func TestRetarget(t *testing.T) {
 		t.Fatalf("mark viewed = %d", rec.Code)
 	}
 
-	rec := doAPI(t, s, http.MethodPost, "/api/retarget", `{"headBranch":"other"}`, nil)
+	rec = doAPI(t, s, http.MethodPost, "/api/retarget", `{"headBranch":"other"}`, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("retarget = %d: %s", rec.Code, rec.Body.String())
 	}

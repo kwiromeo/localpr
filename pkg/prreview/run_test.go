@@ -56,8 +56,10 @@ func TestReviewLifecycle(t *testing.T) {
 		t.Fatalf("URL %q has no token", pageURL)
 	}
 
-	body := `{"base":"main","head":"feature","strategy":"merge","commitMessage":"land","deleteHead":true}`
-	req, err := http.NewRequest(http.MethodPost, "http://"+parsed.Host+"/api/merge", strings.NewReader(body))
+	body := `{"base":"main","head":"feature","strategy":"merge",` +
+		`"commitMessage":"land","deleteHead":true}`
+	req, err := http.NewRequest(
+		http.MethodPost, "http://"+parsed.Host+"/api/merge", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +69,7 @@ func TestReviewLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("merge = %d", resp.StatusCode)
 	}
@@ -81,7 +83,9 @@ func TestReviewLifecycle(t *testing.T) {
 	if out.err != nil {
 		t.Fatalf("Run error: %v", out.err)
 	}
-	if out.result.Status != StatusMerged || out.result.Strategy != StrategyMerge || out.result.MergeSHA == "" {
+	if out.result.Status != StatusMerged ||
+		out.result.Strategy != StrategyMerge ||
+		out.result.MergeSHA == "" {
 		t.Fatalf("result = %+v", out.result)
 	}
 
@@ -92,7 +96,7 @@ func TestReviewLifecycle(t *testing.T) {
 			closed = true
 			break
 		}
-		conn.Close()
+		_ = conn.Close()
 		time.Sleep(50 * time.Millisecond)
 	}
 	if !closed {
