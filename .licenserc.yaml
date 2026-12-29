@@ -8,7 +8,7 @@ header:
       License, v. 2.0. See the LICENSE file at the repository root.
 
   paths:
-    - '**/*.{ts,tsx,css,html,js,sh}'
+    - '**/*.{ts,tsx,css,html,js,mjs,sh}'
     - '**/*.go'
 
   paths-ignore:

@@ -20,6 +20,12 @@ tasks:
     cmds:
       - go install ./cmd/localpr
 
+  dev:
+    desc: Run the review server for this repository and the page with hot reload
+    deps: [web]
+    cmds:
+      - node scripts/dev.mjs
+
   test:
     desc: Run the Go and frontend tests and the type check
     deps: [web]

@@ -74,7 +74,10 @@ task test                 # Go tests, TypeScript type check, and Vitest
 task e2e                  # build and run Playwright tests
 task lint                 # Go and JavaScript/TypeScript lint checks
 npm run fmt:check         # check formatting with oxfmt
+task dev                  # review server plus the page with hot reload
 ```
+
+`task dev` runs the review server against this repository and Vite together, proxying `/api` to the server, and prints the page URL with the run's token. The page loads the [Agentation](https://agentation.com) overlay in development, so you can click elements and write notes for an agent; the embedded build leaves it out.
 
 Install the Playwright browser once with `npx playwright install chromium` before running the end-to-end tests.
 
@@ -84,6 +87,6 @@ localpr is licensed under the [Mozilla Public License 2.0](LICENSE).
 
 It includes code adapted from [Oxide Computer Company's skepsis](https://github.com/oxidecomputer/skepsis). Source files carry the MPL notice without a copyright holder line; attribution for the adapted code is recorded here rather than in individual files.
 
-The notice is enforced by [SkyWalking Eyes](https://github.com/apache/skywalking-eyes): `.licenserc.yaml` lists the file kinds that must start with it (`**/*.{ts,tsx,css,html,js,sh}` and `**/*.go`), and `.github/workflows/license-check.yml` runs the check on every push to `main` and every pull request. To run it locally, install the tool once with `go install github.com/apache/skywalking-eyes/cmd/license-eye@latest` (or `brew install license-eye`), then `license-eye header check`. `license-eye header fix` writes the header for you, but it prepends instead of replacing an existing one, so review its diff.
+The notice is enforced by [SkyWalking Eyes](https://github.com/apache/skywalking-eyes): `.licenserc.yaml` lists the file kinds that must start with it (`**/*.{ts,tsx,css,html,js,mjs,sh}` and `**/*.go`), and `.github/workflows/license-check.yml` runs the check on every push to `main` and every pull request. To run it locally, install the tool once with `go install github.com/apache/skywalking-eyes/cmd/license-eye@latest` (or `brew install license-eye`), then `license-eye header check`. `license-eye header fix` writes the header for you, but it prepends instead of replacing an existing one, so review its diff.
 
 The previous skepsis README is preserved in [docs/archive/README.md](docs/archive/README.md).
