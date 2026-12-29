@@ -1485,6 +1485,14 @@ body,
   padding-bottom: 4px;
 }
 
+/* A Phosphor glyph and its label sit on one line, centered in the button */
+.pr-actions .btn,
+.merge-caret {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .merge-message {
   display: flex;
   flex-direction: column;

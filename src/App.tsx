@@ -28,6 +28,7 @@ import { Tooltip } from '@base-ui/react/tooltip'
 import { canUseWASM, parsePatchFiles, parseDiffFromFile } from '@pierre/diffs'
 import { CodeView, WorkerPoolContextProvider } from '@pierre/diffs/react'
 import type { CodeViewHandle } from '@pierre/diffs/react'
+import { CaretDown, ChatCircleText, Copy, GitMerge, X } from '@phosphor-icons/react'
 import { FileTree, useFileTree } from '@pierre/trees/react'
 import { preparePresortedFileTreeInput } from '@pierre/trees'
 import type { GitStatus, GitStatusEntry } from '@pierre/trees'
@@ -1442,6 +1443,7 @@ function MergeControls({
           title={view.disabledReason ?? undefined}
           onClick={() => onMerge(defaultStrategy)}
         >
+          <GitMerge size={15} aria-hidden="true" />
           Merge pull request
         </button>
         <button
@@ -1452,7 +1454,7 @@ function MergeControls({
           disabled={!view.enabled}
           onClick={onToggleMenu}
         >
-          ▾
+          <CaretDown size={12} aria-hidden="true" />
         </button>
         {menuOpen && (
           <div className="merge-menu">
@@ -1567,6 +1569,7 @@ function PrHeader({
           title={view.requestChanges.disabledReason ?? undefined}
           onClick={onRequestChanges}
         >
+          <ChatCircleText size={15} aria-hidden="true" />
           Request Changes ({commentCount})
         </button>
         <button
@@ -1575,6 +1578,7 @@ function PrHeader({
           disabled={!view.close.enabled}
           onClick={() => setConfirmClose(true)}
         >
+          <X size={15} aria-hidden="true" />
           Close
         </button>
       </div>
