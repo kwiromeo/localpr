@@ -12,40 +12,51 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
 
+	"github.com/spf13/cobra"
+
 	"localpr/pkg/prreview"
 )
 
 func main() {
-	repo := flag.String("repo", ".", "repository to review")
-	base := flag.String("base", "", "base branch (required)")
-	head := flag.String("head", "", "head branch (required)")
-	addr := flag.String("addr", "127.0.0.1:0", "loopback address to listen on")
-	open := flag.Bool("open", true, "open the review page in a browser")
-	flag.Parse()
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	result, err := prreview.Run(ctx, prreview.ReviewOptions{
-		RepoPath:    *repo,
-		BaseBranch:  *base,
-		HeadBranch:  *head,
-		Addr:        *addr,
-		OpenBrowser: *open,
-		OnReady:     func(url string) { fmt.Println(url) },
-	})
-	if err != nil {
+	if err := newRootCmd().ExecuteContext(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+}
+
+func newRootCmd() *cobra.Command {
+	var opts prreview.ReviewOptions
+
+	cmd := &cobra.Command{
+		Use:           "localpr",
+		Short:         "Run a local pull-request review for two git branches",
+		Args:          cobra.NoArgs,
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			opts.OnReady = func(url string) { _, _ = fmt.Fprintln(cmd.OutOrStdout(), url) }
+			result, err := prreview.Run(cmd.Context(), opts)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
+		},
 	}
+
+	f := cmd.Flags()
+	f.StringVar(&opts.RepoPath, "repo", ".", "repository to review")
+	f.StringVar(&opts.BaseBranch, "base", "", "base branch (required)")
+	f.StringVar(&opts.HeadBranch, "head", "", "head branch (required)")
+	f.StringVar(&opts.Addr, "addr", "127.0.0.1:0", "loopback address to listen on")
+	f.BoolVar(&opts.OpenBrowser, "open", true, "open the review page in a browser")
+
+	return cmd
 }
