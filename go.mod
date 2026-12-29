@@ -1,4 +1,4 @@
-module localpr
+module github.com/kwiromeo/localpr
 
 go 1.24
 

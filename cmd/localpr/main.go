@@ -12,11 +12,13 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime/debug"
+	"strings"
 	"syscall"
 
 	"github.com/spf13/cobra"
 
-	"localpr/pkg/prreview"
+	"github.com/kwiromeo/localpr/pkg/prreview"
 )
 
 func main() {
@@ -29,12 +31,24 @@ func main() {
 	}
 }
 
+// version is the module version for a build from a release tag. A build from a
+// checkout reports the pseudo-version Git implies, or "devel" when the
+// toolchain records no version.
+func version() string {
+	info, ok := debug.ReadBuildInfo()
+	if ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return strings.TrimPrefix(info.Main.Version, "v")
+	}
+	return "devel"
+}
+
 func newRootCmd() *cobra.Command {
 	var opts prreview.ReviewOptions
 
 	cmd := &cobra.Command{
 		Use:           "localpr",
 		Short:         "Run a local pull-request review for two git branches",
+		Version:       version(),
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,

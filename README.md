@@ -14,6 +14,7 @@ A local pull-request review for two Git branches. localpr serves a browser UI fo
 ```sh
 task build                # builds bin/localpr
 task install              # installs localpr into GOBIN
+go install github.com/kwiromeo/localpr/cmd/localpr@v0.1.0   # Go 1.24+
 ```
 
 Both tasks build the web UI before compiling Go. For a checkout without Task, build the embedded assets before building the binary:
@@ -23,6 +24,22 @@ npm ci
 npm run build
 go build -o bin/localpr ./cmd/localpr
 ```
+
+## Release
+
+The built page in `internal/web/dist` is tracked, because `go install` compiles
+from tagged source and has no build step for the web UI. To release a version,
+run `npm run build` and commit `internal/web/dist` together with the change,
+then tag the commit and push both:
+
+```sh
+git tag -a v0.1.0 -m "localpr 0.1.0"
+git push origin main
+git push origin v0.1.0
+```
+
+The tag must point at the commit that holds the renamed module and the tracked
+page; a tag on an earlier commit leaves `go install` broken.
 
 ## Review branches
 

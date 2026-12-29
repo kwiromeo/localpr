@@ -2,8 +2,7 @@ node_modules/
 
 # output
 out
-dist/
-internal/web/dist/
+/dist/
 bin/
 *.tgz
 

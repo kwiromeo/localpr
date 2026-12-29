@@ -18,7 +18,7 @@ import (
 	"strings"
 	"sync"
 
-	"localpr/internal/web"
+	"github.com/kwiromeo/localpr/internal/web"
 )
 
 const tokenHeader = "X-Localpr-Token"
