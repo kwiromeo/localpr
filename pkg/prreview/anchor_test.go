@@ -73,6 +73,85 @@ func TestAnchorReanchor(t *testing.T) {
 	}
 }
 
+func TestAnchorReanchorEditedBlock(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+	// `return (` appears twice, as JSX brackets and closings do in a real file.
+	writeFile(t, repo, "a.ts", "return (\n  value\n)\n}\nreturn (\n  other\n)\n")
+	commitAll(t, repo, "init")
+	mainSHA, err := branchSHA(ctx, repo, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitCmd(t, repo, "checkout", "-q", "-b", "feature")
+	writeFile(t, repo, "a.ts", "return (\n  value\n)\n}\nreturn (\n  other\n)\n// tweak\n")
+	commitAll(t, repo, "tweak")
+	headSHA, err := branchSHA(ctx, repo, "feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := session{
+		base: "main", head: "feature", baseSHA: mainSHA, headSHA: headSHA, mergeBase: mainSHA,
+	}
+	comment, err := captureAnchor(
+		ctx, repo, sess, "a.ts", "additions", 1, 3, "return (", "return (\n  value\n)", "note")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, stale := reanchor(
+		ctx, repo, sess, comment, []string{"a.ts"}, newAnchorCache(ctx, repo, sess)); stale {
+		t.Fatal("unedited block = stale, want fresh")
+	}
+
+	// Editing inside the commented lines breaks the block. Its first line is
+	// not unique, so the comment must be reported as outdated rather than moved
+	// onto the other `return (`.
+	writeFile(t, repo, "a.ts", "return (\n  changed\n)\n}\nreturn (\n  other\n)\n")
+	commitAll(t, repo, "edit block")
+	nextHead, err := branchSHA(ctx, repo, "feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess.headSHA = nextHead
+	_, line, endLine, stale := reanchor(
+		ctx, repo, sess, comment, []string{"a.ts"}, newAnchorCache(ctx, repo, sess))
+	if !stale {
+		t.Fatalf("edited block = fresh at (%d, %d), want stale", line, endLine)
+	}
+	if line != 1 || endLine != 3 {
+		t.Fatalf("stale position = (%d, %d), want the stored (1, 3)", line, endLine)
+	}
+}
+
+func TestAnchorCandidates(t *testing.T) {
+	// A one-line block follows its text even when the indentation changed.
+	if got := anchorCandidates([]string{"\treturn (", "}", "  return (", "done"}, []string{"return ("}); len(got) != 2 || got[0] != 0 || got[1] != 2 {
+		t.Fatalf("one-line candidates = %v, want [0 2]", got)
+	}
+
+	// Several exact matches stay; the stored context narrows them later.
+	if got := anchorCandidates([]string{"}", "x", "}"}, []string{"}"}); len(got) != 2 {
+		t.Fatalf("repeated one-line candidates = %v, want two", got)
+	}
+
+	// An edited multi-line block whose first line is unique moves with it.
+	block := []string{"func foo() {", "  original", "}"}
+	if got := anchorCandidates([]string{"a", "func foo() {", "  edited", "}", "b"}, block); len(got) != 1 || got[0] != 1 {
+		t.Fatalf("unique first line = %v, want [1]", got)
+	}
+
+	// An edited multi-line block whose first line is everywhere is stale rather
+	// than silently moved onto an unrelated line.
+	ambiguous := []string{
+		"a", "        >", "        </button>",
+		"b", "        >", "        </button>",
+	}
+	block = []string{"        >", "          Copy feedback", "        </button>"}
+	if got := anchorCandidates(ambiguous, block); len(got) != 0 {
+		t.Fatalf("ambiguous first line = %v, want none", got)
+	}
+}
+
 func TestCaptureAnchorRejectsStaleText(t *testing.T) {
 	ctx := context.Background()
 	repo := newRepo(t)

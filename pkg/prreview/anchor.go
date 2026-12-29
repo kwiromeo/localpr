@@ -199,13 +199,28 @@ func locateAnchorFile(
 
 func anchorCandidates(lines, block []string) []int {
 	candidates := consecutiveMatches(lines, block)
-	if len(candidates) == 0 && len(block) > 0 {
-		candidates = singleLineMatches(lines, block[0])
+	if len(candidates) > 0 || len(block) == 0 {
+		return candidates
 	}
-	if len(candidates) == 0 && len(block) > 0 {
-		candidates = trimmedMatches(lines, block[0])
+	// A one-line block anchors by its own text, so re-indenting the line keeps
+	// the comment on it; several matches are narrowed by the stored context.
+	if len(block) == 1 {
+		if single := singleLineMatches(lines, block[0]); len(single) > 0 {
+			return single
+		}
+		return trimmedMatches(lines, block[0])
 	}
-	return candidates
+	// A multi-line block falls back to its first line only when that line is
+	// unique in the file. Otherwise an edited block would silently attach to an
+	// unrelated line that happens to share, say, `        >`, and the comment
+	// would never be reported as outdated.
+	if single := singleLineMatches(lines, block[0]); len(single) == 1 {
+		return single
+	}
+	if trimmed := trimmedMatches(lines, block[0]); len(trimmed) == 1 {
+		return trimmed
+	}
+	return nil
 }
 
 func filterAnchorCandidates(
