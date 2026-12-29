@@ -30,6 +30,12 @@ export interface HeaderView {
     enabled: boolean
     disabledReason: string | null
   }
+  /** Copying the saved comments out as Markdown, which reads local state
+   *  only, so no request blocks it. */
+  copyFeedback: {
+    enabled: boolean
+    disabledReason: string | null
+  }
   close: {
     enabled: boolean
   }
@@ -49,6 +55,7 @@ export interface HeaderState {
 
 export const NO_COMMITS_REASON = 'No commits between base and head'
 export const DRAFT_PRESENT_REASON = 'Add your comment first'
+export const NO_COMMENTS_REASON = 'No saved comments to copy'
 
 export function headerView(meta: PrMeta, state: HeaderState): HeaderView {
   const worktree = meta.mode === 'worktree'
@@ -83,6 +90,10 @@ export function headerView(meta: PrMeta, state: HeaderState): HeaderView {
       enabled:
         state.commentCount > 0 && !state.draftPresent && !state.decided && !state.sending,
       disabledReason: state.draftPresent ? DRAFT_PRESENT_REASON : null,
+    },
+    copyFeedback: {
+      enabled: state.commentCount > 0 && !state.busy && !state.decided,
+      disabledReason: state.commentCount > 0 ? null : NO_COMMENTS_REASON,
     },
     close: { enabled: !state.decided && !state.closing },
   }

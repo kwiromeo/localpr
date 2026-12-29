@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DRAFT_PRESENT_REASON,
+  NO_COMMENTS_REASON,
   NO_COMMITS_REASON,
   headerView,
   mergeRequest,
@@ -112,6 +113,28 @@ describe('headerView', () => {
     const draft = headerView(meta(), state({ draftPresent: true }))
     expect(draft.requestChanges.enabled).toBe(false)
     expect(draft.requestChanges.disabledReason).toBe(DRAFT_PRESENT_REASON)
+  })
+
+  it('enables copying feedback only while saved comments exist and the review is live', () => {
+    expect(headerView(meta(), state()).copyFeedback).toEqual({
+      enabled: true,
+      disabledReason: null,
+    })
+
+    const none = headerView(meta(), state({ commentCount: 0 })).copyFeedback
+    expect(none.enabled).toBe(false)
+    expect(none.disabledReason).toBe(NO_COMMENTS_REASON)
+
+    // A draft is not a saved comment, but it does not hide the saved ones.
+    expect(headerView(meta(), state({ draftPresent: true })).copyFeedback.enabled).toBe(
+      true,
+    )
+    expect(headerView(meta(), state({ busy: true })).copyFeedback.enabled).toBe(false)
+    expect(headerView(meta(), state({ decided: true })).copyFeedback.enabled).toBe(false)
+    // Reviewing the working tree has comments too.
+    expect(
+      headerView(meta({ mode: 'worktree', aheadCount: 0 }), state()).copyFeedback.enabled,
+    ).toBe(true)
   })
 
   it('disables each action only while its own request runs', () => {

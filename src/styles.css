@@ -1126,6 +1126,13 @@ body,
   margin-left: 10px;
 }
 
+/* With no header bar to sit on (an empty diff), a zero-height strip gives the
+   toast a positioning context without shifting the page around it. */
+.toast-standalone {
+  position: relative;
+  height: 0;
+}
+
 @keyframes toast-fade {
   0%,
   86% {

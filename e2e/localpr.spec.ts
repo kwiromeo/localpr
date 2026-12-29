@@ -8,7 +8,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 const binary = join(process.cwd(), 'bin', 'localpr')
 
@@ -109,8 +109,20 @@ function stopApp(app: App) {
   if (app.proc.exitCode === null) app.proc.kill('SIGTERM')
 }
 
+/** One review comment on the first changed line, saved. */
+async function addComment(page: Page, body: string) {
   // The shortcuts need the diff on screen: `j` places the cursor, `c` opens the
   // form on it.
+  await expect(page.locator('.diff-container')).toBeVisible()
+  await page.keyboard.press('j')
+  await page.keyboard.press('c')
+  const form = page.getByPlaceholder(/Leave a review comment/)
+  await expect(form).toBeVisible()
+  await form.fill(body)
+  await page.getByRole('button', { name: 'Add comment' }).click()
+  await expect(page.locator('.comment-annotation')).toContainText(body)
+}
+
 function resultOf(app: App) {
   const lines = app.stdout().trim().split('\n')
   return JSON.parse(lines[lines.length - 1]!) as {
@@ -275,8 +287,111 @@ test('review uncommitted changes with the flag', async ({ page }) => {
   }
 })
 
+test.describe('copy feedback', () => {
+  test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
+
+  test('copy feedback keeps the review open with its comments', async ({ page }) => {
+    const repo = await makeRepo()
+    const app = await startApp(repo)
+    try {
+      await page.goto(app.url)
+      const copy = page.getByRole('button', { name: 'Copy feedback' })
+      await expect(copy).toBeVisible()
+      await expect(copy).toBeDisabled()
+
+      await addComment(page, 'Please rename')
+      await expect(copy).toBeEnabled()
+      await copy.click()
+      await expect(page.locator('.toast')).toHaveText('Feedback copied')
+
+      // The clipboard holds the file, the line, the side, and the comment.
+      const text = await page.evaluate(() => navigator.clipboard.readText())
+      expect(text.startsWith('## Review feedback\n\n')).toBe(true)
+      expect(text).toMatch(/### a\.ts:[1-9]\d* \(additions\)\n\nPlease rename$/)
+
+      // Copying ends nothing: the page stays and the review can still decide.
+      await expect(page.locator('.decision-overlay')).toHaveCount(0)
+      expect(app.proc.exitCode).toBeNull()
+
+      const changes = page.locator('.request-changes')
+      await expect(changes).toBeEnabled()
+      await changes.click()
+      await expect(page.locator('.decision-overlay')).toContainText('Changes requested')
+      expect(await app.exited).toBe(0)
+      expect(resultOf(app).comments?.[0]).toMatchObject({
+        file: 'a.ts',
+        side: 'additions',
+        body: 'Please rename',
+      })
+    } finally {
+      stopApp(app)
+    }
+  })
+
+  test('copy feedback still answers on an empty diff', async ({ page }) => {
+    const repo = await makeRepo()
+    await writeFile(
+      join(repo, 'a.ts'),
+      'const one = 1\nconst two = 2\nconst three = 3\nconst five = 5\n',
+    )
+    const app = await startApp(repo, ['--uncommitted'])
+    try {
+      // A short poll raises the "diff changed" banner quickly.
+      await page.goto(app.url.replace('#', '?poll-ms=200#'))
+      await expect(page.locator('.diff-container')).toContainText('five')
+      await addComment(page, 'Please rename')
+
+      // Clean the worktree, then take the empty diff the banner offers.
+      git(repo, ['checkout', '--', 'a.ts'])
+      await page.getByRole('button', { name: /Refresh/ }).click()
+      await expect(page.locator('.empty-diff')).toContainText('is empty')
+
       // The comment is still copyable here, and the toast has nowhere but the
       // empty page to show on.
+      const copy = page.getByRole('button', { name: 'Copy feedback' })
+      await expect(copy).toBeEnabled()
+      await copy.click()
+      await expect(page.locator('.toast')).toHaveText('Feedback copied')
+      const text = await page.evaluate(() => navigator.clipboard.readText())
+      expect(text).toContain('Please rename')
+      expect(text).toMatch(/### a\.ts:\d+ \(additions\)/)
+
+      // With no lines to hang it on, the comment is listed instead — and it can
+      // still be deleted, which the header count then reflects.
+      const panel = page.locator('.outdated-comments')
+      await expect(panel).toContainText('Saved comments (1)')
+      await expect(panel).toContainText('Please rename')
+      await panel.getByRole('button', { name: 'Delete' }).click()
+      await expect(panel).toHaveCount(0)
+      await expect(page.locator('.request-changes')).toHaveText('Request Changes (0)')
+      await expect(page.getByRole('button', { name: 'Copy feedback' })).toBeDisabled()
+    } finally {
+      stopApp(app)
+    }
+  })
+
+  test('copy feedback reports a clipboard that refuses', async ({ page }) => {
+    const repo = await makeRepo()
+    const app = await startApp(repo)
+    try {
+      await page.goto(app.url)
+      await addComment(page, 'Please rename')
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: () => Promise.reject(new Error('denied')) },
+        })
+      })
+      await page.getByRole('button', { name: 'Copy feedback' }).click()
+      await expect(page.locator('.toast')).toHaveText("Couldn't copy feedback")
+      await expect(page.locator('.decision-overlay')).toHaveCount(0)
+      expect(app.proc.exitCode).toBeNull()
+    } finally {
+      stopApp(app)
+    }
+  })
+})
+
 test('merge conflict leaves the repo clean', async ({ page }) => {
   const repo = await makeConflictRepo()
   const app = await startApp(repo)

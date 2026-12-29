@@ -62,6 +62,7 @@ import type {
   ViewedMap,
 } from './shared/types.ts'
 import { shortQuote } from './shared/text.ts'
+import { formatReviewFeedback } from './shared/reviewFeedback.ts'
 import { mergeDuplicateFiles } from './diffFiles.ts'
 import { diffChanges, type FileChange } from './diffChanges.ts'
 import { lineText as diffLineText, relocateLine } from './lineAnchor.ts'
@@ -1484,6 +1485,7 @@ function PrHeader({
   onRetarget,
   onMerge,
   onRequestChanges,
+  onCopyFeedback,
   onClose,
 }: {
   meta: PrMeta
@@ -1498,6 +1500,7 @@ function PrHeader({
   onRetarget: (branches: { baseBranch: string; headBranch: string }) => void
   onMerge: (body: MergeRequest) => void
   onRequestChanges: () => void
+  onCopyFeedback: () => void
   onClose: () => void
 }) {
   const [message, setMessage] = useState(meta.defaultCommitMessage)
@@ -1571,6 +1574,16 @@ function PrHeader({
         >
           <ChatCircleText size={15} aria-hidden="true" />
           Request Changes ({commentCount})
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={!view.copyFeedback.enabled}
+          title={view.copyFeedback.disabledReason ?? undefined}
+          onClick={onCopyFeedback}
+        >
+          <Copy size={15} aria-hidden="true" />
+          Copy feedback
         </button>
         <button
           type="button"
@@ -1748,8 +1761,10 @@ function BranchChooser({
   )
 }
 
-/** Comments whose anchors no longer resolve against the current diff. */
-function OutdatedComments({
+/** Saved comments that have nowhere to render inside the diff: the ones whose
+ *  anchors no longer resolve, and all of them while the diff is empty. */
+function CommentsPanel({
+  title,
   comments,
   onDelete,
 }: {
@@ -3346,6 +3361,18 @@ function DiffView() {
   // worst outcome is a clipboard that will not take the text. Browsers only
   // hand a page a clipboard they trust (HTTPS, or localhost like this one), so
   // a missing clipboard is reported as a failed copy, not hidden.
+  const copyFeedback = () => {
+    const write = navigator.clipboard?.writeText(formatReviewFeedback(data.comments))
+    if (!write) {
+      showToast("Couldn't copy feedback")
+      return
+    }
+    void write.then(
+      () => showToast('Feedback copied'),
+      () => showToast("Couldn't copy feedback"),
+    )
+  }
+
   const header = prMeta ? (
     <PrHeader
       meta={prMeta}
@@ -3360,6 +3387,7 @@ function DiffView() {
       onRetarget={retargetMutation.mutate}
       onMerge={mergeMutation.mutate}
       onRequestChanges={() => requestChangesMutation.mutate()}
+      onCopyFeedback={copyFeedback}
       onClose={() => closeMutation.mutate()}
     />
   ) : null
@@ -3368,6 +3396,31 @@ function DiffView() {
     return (
       <>
         {header}
+        {/*
+          An empty diff has no header bar. This zero-height strip gives the
+          toast a place to float over, the way it does on the header bar
+          otherwise.
+        */}
+        {toast && (
+          <div className="toast-standalone">
+            <div
+              className="toast"
+              key={toast.key}
+              style={{ animationDuration: `${toast.ms}ms` }}
+            >
+              {toast.content}
+            </div>
+          </div>
+        )}
+        {/* No diff means no lines to hang a comment on: list them all, so they
+            can still be read, copied, and deleted. */}
+        {data.comments.length > 0 && (
+          <CommentsPanel
+            title="Saved comments"
+            comments={data.comments}
+            onDelete={(id) => resolveMutation.mutate(id)}
+          />
+        )}
         {diffChanged && (
           <div className="header-row diff-changed-standalone">
             <DiffChangedToast changes={changes} onRefresh={refreshDiff} />
@@ -3385,7 +3438,8 @@ function DiffView() {
       {header}
       <div className="diff-container">
         {staleComments.length > 0 && (
-          <OutdatedComments
+          <CommentsPanel
+            title="Outdated comments"
             comments={staleComments}
             onDelete={(id) => resolveMutation.mutate(id)}
           />
