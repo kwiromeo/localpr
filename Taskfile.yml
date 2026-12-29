@@ -34,6 +34,12 @@ tasks:
     cmds:
       - npx playwright test
 
+  lint:
+    desc: Lint Go and JavaScript/TypeScript code
+    cmds:
+      - golangci-lint run ./...
+      - npm run lint
+
   clean:
     desc: Remove build output, the embedded page, and dependencies
     cmds:

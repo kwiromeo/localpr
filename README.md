@@ -78,7 +78,7 @@ Import `localpr/pkg/prreview` and handle `result` and `err` in the calling appli
 ```sh
 task test                 # Go tests, TypeScript type check, and Vitest
 task e2e                  # build and run Playwright tests
-golangci-lint run ./...   # Go lint checks
+task lint                 # Go and JavaScript/TypeScript lint checks
 ```
 
 Install the Playwright browser once with `npx playwright install chromium` before running the end-to-end tests.
