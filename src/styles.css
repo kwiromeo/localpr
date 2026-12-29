@@ -1293,13 +1293,17 @@ body,
 
 /* Branch chooser: the page before a pair exists */
 .branch-chooser {
-  max-width: 560px;
+  /* Wide enough for the branch row: the worktree button, the divider, and both
+     selects stay on one line above the phone breakpoint, where they wrap. */
+  max-width: 640px;
   margin: 22vh auto 0;
   padding: 20px 24px;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 14px;
   font-family: var(--font-sans);
+  text-align: center;
 }
 
 .branch-chooser h1 {
@@ -1316,6 +1320,10 @@ body,
 
 .branch-chooser .pr-branches {
   gap: 8px;
+  justify-content: center;
+  /* The row is the widest thing here, so it wraps instead of overflowing the
+     page on a narrow viewport. */
+  flex-wrap: wrap;
 }
 
 .branch-chooser .pr-branch-select {
@@ -1780,6 +1788,12 @@ body,
   /* iOS zooms the page in on focus of a text field under 16px */
   .comment-form textarea {
     font-size: 16px;
+  }
+
+  /* The chooser wraps below the phone breakpoint, which strands the divider at
+     the end of the first line; the button already reads as a shortcut. */
+  .branch-chooser .pr-branches-divider {
+    display: none;
   }
 
   .pr-header {

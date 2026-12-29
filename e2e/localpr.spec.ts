@@ -193,9 +193,29 @@ test('choose branches at startup', async ({ page }) => {
   try {
     await page.setViewportSize({ width: 1471, height: 783 })
     await page.goto(app.url)
-    await expect(
-      page.getByRole('heading', { name: 'Choose branches to review' }),
-    ).toBeVisible()
+    const heading = page.getByRole('heading', {
+      name: 'Choose branches to review',
+    })
+    await expect(heading).toBeVisible()
+
+    // The branch row is centered on the heading, not just inside the column.
+    const row = page.locator('.branch-chooser .pr-branches')
+    await expect
+      .poll(async () => {
+        const [h, r] = await Promise.all([heading.boundingBox(), row.boundingBox()])
+        return Math.abs(h!.x + h!.width / 2 - (r!.x + r!.width / 2))
+      })
+      .toBeLessThanOrEqual(1)
+
+    // The row wraps instead of overflowing a phone-sized page.
+    await page.setViewportSize({ width: 380, height: 700 })
+    await expect
+      .poll(async () => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(380)
+    const narrow = (await row.boundingBox())!
+    expect(narrow.x).toBeGreaterThanOrEqual(0)
+    expect(narrow.x + narrow.width).toBeLessThanOrEqual(380)
+    await page.setViewportSize({ width: 1471, height: 783 })
     // The run ends on `main`, so the page preselects it as the head.
     await expect(page.getByLabel('Head branch')).toHaveValue('main')
 
