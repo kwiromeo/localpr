@@ -35,21 +35,32 @@ function config(dir: string, { width = 80, printWidth = 92 } = {}) {
   ])
 }
 
-// Everything oxlint printed; a reported rule exits non-zero by design.
-function lint(dir: string, ...args: string[]): string {
-  const result = spawnSync(oxlint, ['-c', join(dir, '.oxlintrc.json'), ...args, dir], {
-    cwd: dir,
-    encoding: 'utf8',
-  })
-  return `${result.stdout ?? ''}${result.stderr ?? ''}`
+type Diagnostic = { code: string; labels?: { span?: { line?: number } }[] }
+
+// The diagnostics oxlint reported; a reported rule exits non-zero by design.
+// The JSON reporter is asked for explicitly: the human reporters wrap the
+// message, and recolor it, by terminal, which moves the line number around.
+function lint(dir: string, ...args: string[]): Diagnostic[] {
+  const result = spawnSync(
+    oxlint,
+    ['-c', join(dir, '.oxlintrc.json'), '--format=json', ...args, dir],
+    { cwd: dir, encoding: 'utf8' },
+  )
+  const text = `${result.stdout ?? ''}${result.stderr ?? ''}`
+  let parsed: { diagnostics?: Diagnostic[] }
+  try {
+    parsed = JSON.parse(text) as { diagnostics?: Diagnostic[] }
+  } catch {
+    throw new Error(`oxlint printed no JSON:\n${text}`)
+  }
+  return parsed.diagnostics ?? []
 }
 
-// The line numbers oxlint printed for the comment rule.
-function reportedLines(output: string): number[] {
-  return output
-    .split('\n')
-    .filter((line) => line.includes(RULE))
-    .map((line) => Number(line.split(':')[1]))
+// The line numbers oxlint reported for the comment rule.
+function reportedLines(diagnostics: Diagnostic[]): number[] {
+  return diagnostics
+    .filter((diagnostic) => diagnostic.code === RULE)
+    .map((diagnostic) => diagnostic.labels?.[0]?.span?.line ?? -1)
 }
 
 const PROSE =

@@ -52,7 +52,7 @@ func TestBuiltPageIsTracked(t *testing.T) {
 		t.Fatalf("git ls-files: %v", err)
 	}
 	tracked := make(map[string]bool, len(embedded))
-	for _, p := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+	for p := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
 		tracked[strings.TrimPrefix(p, "internal/web/dist/")] = true
 	}
 
@@ -63,7 +63,10 @@ func TestBuiltPageIsTracked(t *testing.T) {
 		}
 	}
 	if len(tracked) != len(embedded) {
-		t.Errorf("git tracks %d files under internal/web/dist, the embedded page has %d", len(tracked), len(embedded))
+		t.Errorf(
+			"git tracks %d files under internal/web/dist, the embedded page has %d",
+			len(tracked), len(embedded),
+		)
 	}
 }
 

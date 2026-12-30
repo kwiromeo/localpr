@@ -125,7 +125,9 @@ func TestAnchorReanchorEditedBlock(t *testing.T) {
 
 func TestAnchorCandidates(t *testing.T) {
 	// A one-line block follows its text even when the indentation changed.
-	if got := anchorCandidates([]string{"\treturn (", "}", "  return (", "done"}, []string{"return ("}); len(got) != 2 || got[0] != 0 || got[1] != 2 {
+	oneLine := []string{"\treturn (", "}", "  return (", "done"}
+	got := anchorCandidates(oneLine, []string{"return ("})
+	if len(got) != 2 || got[0] != 0 || got[1] != 2 {
 		t.Fatalf("one-line candidates = %v, want [0 2]", got)
 	}
 
@@ -136,7 +138,8 @@ func TestAnchorCandidates(t *testing.T) {
 
 	// An edited multi-line block whose first line is unique moves with it.
 	block := []string{"func foo() {", "  original", "}"}
-	if got := anchorCandidates([]string{"a", "func foo() {", "  edited", "}", "b"}, block); len(got) != 1 || got[0] != 1 {
+	lines := []string{"a", "func foo() {", "  edited", "}", "b"}
+	if got := anchorCandidates(lines, block); len(got) != 1 || got[0] != 1 {
 		t.Fatalf("unique first line = %v, want [1]", got)
 	}
 
